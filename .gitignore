@@ -1,0 +1,164 @@
+# ============================================
+# ENVIRONNEMENT VIRTUAL (venv)
+# ============================================
+venv/
+env/
+.venv/
+ENV/
+env.bak/
+venv.bak/
+
+# ============================================
+# FICHIERS PYTHON COMPILÉS (__pycache__)
+# ============================================
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+*.pyd
+
+# ============================================
+# BASE DE DONNÉES
+# ============================================
+db.sqlite3
+*.db
+*.sqlite3
+
+# ============================================
+# FICHIERS MÉDIAS (images uploadées)
+# ============================================
+media/
+media/*
+!media/.keep
+
+# ============================================
+# LOGS (fichiers de suivi)
+# ============================================
+logs/
+*.log
+log/
+*.log.*
+
+# ============================================
+# FICHIERS DE CONFIGURATION LOCALE
+# ============================================
+.env
+.env.local
+.env.production
+.env.development
+local_settings.py
+settings_local.py
+*.local
+
+# ============================================
+# FICHIERS DE SECRETS (mots de passe, clés API)
+# ============================================
+secrets.py
+secret_key.txt
+credentials.json
+*.pem
+*.key
+*.crt
+
+# ============================================
+# MIGRATIONS (optionnel - à discuter)
+# ============================================
+# migrations/
+# */migrations/*.py
+# !*/migrations/__init__.py
+
+# ============================================
+# FICHIERS SYSTÈME
+# ============================================
+# Windows
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+
+# Mac
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+
+# Linux
+.*.swp
+.*.swo
+*~
+
+# ============================================
+# FICHIERS D'ÉDITEURS / IDE
+# ============================================
+# VS Code
+.vscode/
+*.code-workspace
+.vscode-test/
+
+# PyCharm
+.idea/
+*.iml
+.idea_modules/
+*.iws
+out/
+
+# Sublime Text
+*.sublime-project
+*.sublime-workspace
+
+# ============================================
+# FICHIERS DE TEST ET COUVERTURE
+# ============================================
+.coverage
+.coverage.*
+htmlcov/
+.pytest_cache/
+.tox/
+.hypothesis/
+*.cover
+nosetests.xml
+
+# ============================================
+# FICHIERS DE BUILD / DISTRIBUTION
+# ============================================
+*.egg-info/
+*.egg
+dist/
+build/
+develop-eggs/
+eggs/
+parts/
+sdist/
+var/
+*.whl
+
+# ============================================
+# FICHIERS TEMPORAIRES DU PROJET
+# ============================================
+*.tmp
+*.temp
+*.bak
+*.backup
+*.old
+
+# ============================================
+# FICHIERS DE STATIC (générés par collectstatic)
+# ============================================
+staticfiles/
+static_collected/
+collected_static/
+
+# ============================================
+# FICHIERS COMPRESSÉS
+# ============================================
+*.zip
+*.tar.gz
+*.rar
+*.7z
+*.gz
+
+# ============================================
+# JUPYTER NOTEBOOKS (si tu en utilises)
+# ============================================
+.ipynb_checkpoints/
+*.ipynb
