@@ -1,0 +1,831 @@
+Codes de réponse
+
+200 OK - Succès
+201 Created - Créé avec succès
+400 Bad Request - Requête invalide
+401 Unauthorized - Non authentifié
+403 Forbidden - Accès refusé
+404 Not Found - Ressource non trouvée
+500 Internal Server Error - Erreur serveur
+
+/---------------------------------------------------------------------------------------
+
+Obtenir un token JWT
+POST /api/v1/auth/token/
+Content-Type: application/json
+
+{
+    "username": "admin",
+    "password": "admin123"
+}
+
+/---------------------------------------------------------------------------------------
+
+Rafraîchir le token
+POST /api/v1/auth/token/refresh/
+Content-Type: application/json
+
+{
+    "refresh": "votre_refresh_token"
+}
+
+/---------------------------------------------------------------------------------------
+Vérifier le token
+POST /api/v1/auth/token/verify/
+Content-Type: application/json
+
+{
+    "token": "votre_token"
+}
+
+/---------------------------------------------------------------------------------------
+
+👤 2. UTILISATEURS (/users/)
+Requêtes de base
+
+GET    /api/v1/users/              # Liste des utilisateurs
+GET    /api/v1/users/{id}/         # Détail d'un utilisateur
+POST   /api/v1/users/              # Créer un utilisateur
+PUT    /api/v1/users/{id}/         # Modifier un utilisateur
+PATCH  /api/v1/users/{id}/         # Modifier partiellement
+DELETE /api/v1/users/{id}/         # Supprimer un utilisateur
+# Par type
+GET /api/v1/users/?user_type=admin
+GET /api/v1/users/?user_type=agent
+GET /api/v1/users/?user_type=client
+GET /api/v1/users/?user_type=mechanic
+
+# Par statut
+GET /api/v1/users/?is_verified=true
+GET /api/v1/users/?is_verified=false
+GET /api/v1/users/?is_active=true
+GET /api/v1/users/?is_active=false
+GET /api/v1/users/?is_staff=true
+
+# Recherche
+GET /api/v1/users/?search=john
+GET /api/v1/users/?search=doe
+
+# Par montant dépensé
+GET /api/v1/users/?total_spent_gte=50000
+GET /api/v1/users/?total_spent_lte=100000
+
+# Par note
+GET /api/v1/users/?rating_gte=4.0
+GET /api/v1/users/?rating_lte=3.0
+
+# Par nombre de locations
+GET /api/v1/users/?total_rentals_gte=5
+GET /api/v1/users/?total_rentals_lte=10
+
+# Par date
+GET /api/v1/users/?created_at_gte=2026-01-01
+GET /api/v1/users/?created_at_lte=2026-06-20
+
+# Par nom
+GET /api/v1/users/?first_name=John
+GET /api/v1/users/?last_name=Doe
+GET /api/v1/users/?first_name__icontains=jo
+
+# Par email
+GET /api/v1/users/?email=john@email.com
+GET /api/v1/users/?email__icontains=gmail
+
+# Par téléphone
+GET /api/v1/users/?phone=612345678
+GET /api/v1/users/?phone__icontains=69
+
+# Par ville
+GET /api/v1/users/?city=Douala
+GET /api/v1/users/?city__icontains=yaound
+
+# Trier
+GET /api/v1/users/?ordering=total_spent
+GET /api/v1/users/?ordering=-total_spent
+GET /api/v1/users/?ordering=-created_at
+GET /api/v1/users/?ordering=username
+GET /api/v1/users/?ordering=-rating
+
+# Pagination
+GET /api/v1/users/?page=1
+GET /api/v1/users/?page=2&page_size=50
+GET /api/v1/users/?page=1&page_size=100
+
+# Combinaison
+GET /api/v1/users/?user_type=client&is_verified=true&total_rentals_gte=5&ordering=-total_spent
+POST /api/v1/users/{id}/verify/        # Vérifier un utilisateur
+GET  /api/v1/users/{id}/rentals/       # Locations d'un utilisateur
+GET  /api/v1/users/{id}/stats/         # Statistiques d'un utilisateur
+
+/---------------------------------------------------------------------------------------
+
+🏭 3. MARQUES (/brands/)
+Requêtes de base
+
+GET    /api/v1/brands/              # Liste des marques
+GET    /api/v1/brands/{id}/         # Détail d'une marque
+POST   /api/v1/brands/              # Créer une marque (admin)
+PUT    /api/v1/brands/{id}/         # Modifier (admin)
+PATCH  /api/v1/brands/{id}/         # Modifier partiellement (admin)
+DELETE /api/v1/brands/{id}/         # Supprimer (admin)
+# Par nom
+GET /api/v1/brands/?name=Toyota
+GET /api/v1/brands/?name__icontains=toy
+
+# Par pays
+GET /api/v1/brands/?country=Japon
+GET /api/v1/brands/?country__icontains=fr
+
+# Recherche
+GET /api/v1/brands/?search=renault
+GET /api/v1/brands/?search=allemagne
+
+# Par date
+GET /api/v1/brands/?created_at_gte=2026-01-01
+GET /api/v1/brands/?created_at_lte=2026-06-20
+
+# Trier
+GET /api/v1/brands/?ordering=name
+GET /api/v1/brands/?ordering=-name
+GET /api/v1/brands/?ordering=-created_at
+
+# Pagination
+GET /api/v1/brands/?page=1&page_size=20
+
+GET /api/v1/brands/{id}/models/       # Modèles d'une marque
+GET /api/v1/brands/{id}/vehicles/     # Véhicules d'une marque
+
+/------------------------------------------------------------------------------------------
+
+marque
+📁 4. CATÉGORIES (/categories/)
+Requêtes de base
+
+GET    /api/v1/categories/              # Liste des catégories
+GET    /api/v1/categories/{id}/         # Détail d'une catégorie
+POST   /api/v1/categories/              # Créer (admin)
+PUT    /api/v1/categories/{id}/         # Modifier (admin)
+PATCH  /api/v1/categories/{id}/         # Modifier partiellement (admin)
+DELETE /api/v1/categories/{id}/         # Supprimer (admin)
+# Par nom
+GET /api/v1/categories/?name=SUV
+GET /api/v1/categories/?name__icontains=berline
+
+# Par slug
+GET /api/v1/categories/?slug=suv
+GET /api/v1/categories/?slug__icontains=4x4
+
+# Statut
+GET /api/v1/categories/?is_active=true
+GET /api/v1/categories/?is_active=false
+
+# Parent
+GET /api/v1/categories/?parent__isnull=true
+GET /api/v1/categories/?parent__isnull=false
+GET /api/v1/categories/?parent=1
+
+# Recherche
+GET /api/v1/categories/?search=voiture
+
+# Trier
+GET /api/v1/categories/?ordering=order
+GET /api/v1/categories/?ordering=-order
+
+GET /api/v1/categories/{id}/vehicles/     # Véhicules d'une catégorie
+
+/---------------------------------------------------------------------------------------
+
+🚗 5. MODÈLES DE VÉHICULES (/vehicle-models/)
+Requêtes de base
+
+GET    /api/v1/vehicle-models/              # Liste des modèles
+GET    /api/v1/vehicle-models/{id}/         # Détail d'un modèle
+POST   /api/v1/vehicle-models/              # Créer (admin)
+PUT    /api/v1/vehicle-models/{id}/         # Modifier (admin)
+PATCH  /api/v1/vehicle-models/{id}/         # Modifier partiellement (admin)
+DELETE /api/v1/vehicle-models/{id}/         # Supprimer (admin)
+# Par marque
+GET /api/v1/vehicle-models/?brand=1
+GET /api/v1/vehicle-models/?brand_name=Toyota
+GET /api/v1/vehicle-models/?brand_name__icontains=toy
+
+# Par catégorie
+GET /api/v1/vehicle-models/?category=2
+GET /api/v1/vehicle-models/?category__isnull=true
+
+# Par année
+GET /api/v1/vehicle-models/?year=2023
+GET /api/v1/vehicle-models/?year_min=2020
+GET /api/v1/vehicle-models/?year_max=2024
+
+# Par carburant
+GET /api/v1/vehicle-models/?fuel_type=essence
+GET /api/v1/vehicle-models/?fuel_type=diesel
+GET /api/v1/vehicle-models/?fuel_type=electrique
+GET /api/v1/vehicle-models/?fuel_type=hybride
+GET /api/v1/vehicle-models/?fuel_type__icontains=electrique
+
+# Par puissance
+GET /api/v1/vehicle-models/?horsepower_gte=100
+GET /api/v1/vehicle-models/?horsepower_lte=200
+
+# Recherche
+GET /api/v1/vehicle-models/?search=corolla
+
+# Trier
+GET /api/v1/vehicle-models/?ordering=-year
+GET /api/v1/vehicle-models/?ordering=name
+GET /api/v1/vehicle-models/?ordering=-horsepower
+
+GET /api/v1/vehicle-models/{id}/vehicles/     # Véhicules d'un modèle
+
+/------------------------------------------------------------------------------
+
+🚙 6. VÉHICULES (/vehicles/)
+Requêtes de base
+
+GET    /api/v1/vehicles/              # Liste des véhicules (simplifié)
+GET    /api/v1/vehicles/{id}/         # Détail d'un véhicule (complet)
+POST   /api/v1/vehicles/              # Créer (admin/agent)
+PUT    /api/v1/vehicles/{id}/         # Modifier (admin/agent)
+PATCH  /api/v1/vehicles/{id}/         # Modifier partiellement (admin/agent)
+DELETE /api/v1/vehicles/{id}/         # Supprimer (admin/agent)
+
+GET /api/v1/vehicles/?brand=1
+GET /api/v1/vehicles/?brand_name=Toyota
+GET /api/v1/vehicles/?brand_name__icontains=toy
+GET /api/v1/vehicles/?model=5
+GET /api/v1/vehicles/?model_name=Corolla
+GET /api/v1/vehicles/?model_name__icontains=corolla
+GET /api/v1/vehicles/?category=2
+
+Filtres par caractéristiques
+# Couleur
+GET /api/v1/vehicles/?color=Rouge
+GET /api/v1/vehicles/?color__icontains=rouge
+
+# Carburant
+GET /api/v1/vehicles/?fuel_type=essence
+GET /api/v1/vehicles/?fuel_type=diesel
+GET /api/v1/vehicles/?fuel_type=electrique
+GET /api/v1/vehicles/?fuel_type=hybride
+
+# Transmission
+GET /api/v1/vehicles/?transmission=manuelle
+GET /api/v1/vehicles/?transmission=automatique
+
+# Places
+GET /api/v1/vehicles/?seats=5
+GET /api/v1/vehicles/?seats_min=7
+GET /api/v1/vehicles/?seats_max=4
+
+# Portes
+GET /api/v1/vehicles/?doors=4
+GET /api/v1/vehicles/?doors_min=3
+
+# Kilométrage
+GET /api/v1/vehicles/?mileage_min=0
+GET /api/v1/vehicles/?mileage_max=50000
+
+# Location
+GET /api/v1/vehicles/?rental_price_min=100
+GET /api/v1/vehicles/?rental_price_max=500
+GET /api/v1/vehicles/?rental_price_per_day_gte=200
+GET /api/v1/vehicles/?rental_price_per_day_lte=300
+
+# Vente
+GET /api/v1/vehicles/?sale_price_min=5000000
+GET /api/v1/vehicles/?sale_price_max=10000000
+GET /api/v1/vehicles/?sale_price__isnull=false
+
+Filtres par prix
+# Caution
+GET /api/v1/vehicles/?deposit_amount_min=50000
+GET /api/v1/vehicles/?deposit_amount_max=100000
+
+Filtres par statut
+GET /api/v1/vehicles/?status=available
+GET /api/v1/vehicles/?status=rented
+GET /api/v1/vehicles/?status=reserved
+GET /api/v1/vehicles/?status=maintenance
+GET /api/v1/vehicles/?status=sold
+
+GET /api/v1/vehicles/?is_available_for_rent=true
+GET /api/v1/vehicles/?is_available_for_sale=true
+GET /api/v1/vehicles/?is_active=true
+GET /api/v1/vehicles/?is_featured=true
+
+Filtres par localisation
+
+GET /api/v1/vehicles/?location=Douala
+GET /api/v1/vehicles/?location__icontains=yaound
+
+Filtres de disponibilité
+GET /api/v1/vehicles/?available_from=2026-06-25T10:00:00
+GET /api/v1/vehicles/?available_to=2026-07-01T10:00:00
+GET /api/v1/vehicles/?available_from=2026-06-25T10:00:00&available_to=2026-07-01T10:00:00
+
+Recherche et tris
+# Recherche
+GET /api/v1/vehicles/?search=corolla
+GET /api/v1/vehicles/?search=LT-1234
+GET /api/v1/vehicles/?search=rouge
+GET /api/v1/vehicles/?search=Douala
+
+# Par note
+GET /api/v1/vehicles/?rating_gte=4.0
+GET /api/v1/vehicles/?rating_lte=3.5
+
+# Trier
+GET /api/v1/vehicles/?ordering=rental_price_per_day
+GET /api/v1/vehicles/?ordering=-rental_price_per_day
+GET /api/v1/vehicles/?ordering=sale_price
+GET /api/v1/vehicles/?ordering=-sale_price
+GET /api/v1/vehicles/?ordering=mileage
+GET /api/v1/vehicles/?ordering=-rating
+GET /api/v1/vehicles/?ordering=-created_at
+GET /api/v1/vehicles/?ordering=-total_rentals
+
+GET  /api/v1/vehicles/{id}/availability/?start_date=2026-06-25T10:00:00&end_date=2026-06-28T10:00:00
+GET  /api/v1/vehicles/{id}/reviews/
+GET  /api/v1/vehicles/{id}/rental_history/
+
+/-----------------------------------------------------------
+
+📋 7. LOCATIONS (/rentals/)
+
+GET    /api/v1/rentals/              # Liste des locations
+GET    /api/v1/rentals/{id}/         # Détail d'une location
+POST   /api/v1/rentals/              # Créer une location
+PUT    /api/v1/rentals/{id}/         # Modifier (admin/agent)
+PATCH  /api/v1/rentals/{id}/         # Modifier partiellement (admin/agent)
+
+GET /api/v1/rentals/?user=5
+GET /api/v1/rentals/?user_name=john
+GET /api/v1/rentals/?user_name__icontains=doe
+GET /api/v1/rentals/?agent=2
+GET /api/v1/rentals/?agent__isnull=true
+
+GET /api/v1/rentals/?vehicle=10
+GET /api/v1/rentals/?vehicle_name=corolla
+GET /api/v1/rentals/?vehicle_name__icontains=toyota
+
+GET /api/v1/rentals/?status=pending
+GET /api/v1/rentals/?status=confirmed
+GET /api/v1/rentals/?status=ongoing
+GET /api/v1/rentals/?status=completed
+GET /api/v1/rentals/?status=cancelled
+GET /api/v1/rentals/?status=overdue
+
+GET /api/v1/rentals/?is_paid=true
+GET /api/v1/rentals/?is_paid=false
+GET /api/v1/rentals/?deposit_paid=true
+GET /api/v1/rentals/?deposit_refunded=true
+GET /api/v1/rentals/?contract_signed=true
+GET /api/v1/rentals/?payment_method=Carte
+GET /api/v1/rentals/?payment_method=Espèces
+
+GET /api/v1/rentals/?start_date_from=2026-06-01T00:00:00
+GET /api/v1/rentals/?start_date_to=2026-06-30T23:59:59
+GET /api/v1/rentals/?end_date_from=2026-06-01T00:00:00
+GET /api/v1/rentals/?end_date_to=2026-06-30T23:59:59
+GET /api/v1/rentals/?actual_return_date__isnull=true
+
+GET /api/v1/rentals/?price_min=100000
+GET /api/v1/rentals/?price_max=500000
+GET /api/v1/rentals/?price_per_day_gte=100
+GET /api/v1/rentals/?price_per_day_lte=300
+GET /api/v1/rentals/?days_min=3
+GET /api/v1/rentals/?days_max=10
+GET /api/v1/rentals/?tax_gte=10000
+GET /api/v1/rentals/?discount_gte=5000
+GET /api/v1/rentals/?late_fee_gte=1000
+
+GET /api/v1/rentals/?is_overdue=true
+GET /api/v1/rentals/?search=Douala
+GET /api/v1/rentals/?search=LT-1234
+GET /api/v1/rentals/?pickup_location=Douala
+GET /api/v1/rentals/?return_location=Yaoundé
+
+GET /api/v1/rentals/?ordering=start_date
+GET /api/v1/rentals/?ordering=-start_date
+GET /api/v1/rentals/?ordering=total_price
+GET /api/v1/rentals/?ordering=-total_price
+GET /api/v1/rentals/?ordering=days
+GET /api/v1/rentals/?ordering=-created_at
+
+POST /api/v1/rentals/{id}/confirm/        # Confirmer
+POST /api/v1/rentals/{id}/start/          # Démarrer
+POST /api/v1/rentals/{id}/complete/       # Terminer
+POST /api/v1/rentals/{id}/cancel/         # Annuler
+
+💰 8. VENTES (/sales/)
+Requêtes de base
+
+GET    /api/v1/sales/              # Liste des ventes
+GET    /api/v1/sales/{id}/         # Détail d'une vente
+POST   /api/v1/sales/              # Créer une vente
+PUT    /api/v1/sales/{id}/         # Modifier (admin/agent)
+PATCH  /api/v1/sales/{id}/         # Modifier partiellement (admin/agent)
+
+# Par utilisateur
+GET /api/v1/sales/?user=5
+GET /api/v1/sales/?user_name=john
+
+# Par véhicule
+GET /api/v1/sales/?vehicle=10
+GET /api/v1/sales/?vehicle_name=corolla
+
+# Par agent
+GET /api/v1/sales/?agent=2
+GET /api/v1/sales/?agent__isnull=true
+
+# Par statut
+GET /api/v1/sales/?status=pending
+GET /api/v1/sales/?status=confirmed
+GET /api/v1/sales/?status=completed
+GET /api/v1/sales/?status=cancelled
+GET /api/v1/sales/?status=negotiation
+
+# Par paiement
+GET /api/v1/sales/?is_paid=true
+GET /api/v1/sales/?contract_signed=true
+
+# Par prix
+GET /api/v1/sales/?price_min=5000000
+GET /api/v1/sales/?price_max=10000000
+
+# Par dates
+GET /api/v1/sales/?sale_date_from=2026-01-01
+GET /api/v1/sales/?sale_date_to=2026-06-20
+GET /api/v1/sales/?delivery_date_from=2026-01-01
+GET /api/v1/sales/?delivery_date_to=2026-06-20
+
+# Recherche
+GET /api/v1/sales/?search=john
+GET /api/v1/sales/?search=corolla
+
+POST /api/v1/sales/{id}/confirm/        # Confirmer
+POST /api/v1/sales/{id}/complete/       # Compléter
+
+
+Requêtes de base
+bash
+GET    /api/v1/services/              # Liste des services
+GET    /api/v1/services/{id}/         # Détail d'un service
+POST   /api/v1/services/              # Créer un service
+PUT    /api/v1/services/{id}/         # Modifier (admin/agent)
+PATCH  /api/v1/services/{id}/         # Modifier partiellement (admin/agent)
+Filtres
+bash
+# Par utilisateur
+GET /api/v1/services/?user=5
+GET /api/v1/services/?user_name=john
+
+# Par véhicule
+GET /api/v1/services/?vehicle=10
+GET /api/v1/services/?vehicle_name=corolla
+
+# Par location
+GET /api/v1/services/?rental=3
+
+# Par type
+GET /api/v1/services/?service_type=maintenance
+GET /api/v1/services/?service_type=repair
+GET /api/v1/services/?service_type=inspection
+GET /api/v1/services/?service_type=diagnostic
+GET /api/v1/services/?service_type=oil_change
+GET /api/v1/services/?service_type=tire_change
+GET /api/v1/services/?service_type=brake_service
+GET /api/v1/services/?service_type=cleaning
+
+# Par statut
+GET /api/v1/services/?status=pending
+GET /api/v1/services/?status=scheduled
+GET /api/v1/services/?status=in_progress
+GET /api/v1/services/?status=completed
+GET /api/v1/services/?status=cancelled
+
+# Par priorité
+GET /api/v1/services/?priority=low
+GET /api/v1/services/?priority=normal
+GET /api/v1/services/?priority=high
+GET /api/v1/services/?priority=urgent
+
+# Par coût
+GET /api/v1/services/?cost_min=10000
+GET /api/v1/services/?cost_max=50000
+
+# Recherche
+GET /api/v1/services/?search=revision
+Actions spéciales
+bash
+POST /api/v1/services/{id}/assign/        # Assigner
+POST /api/v1/services/{id}/start/         # Démarrer
+POST /api/v1/services/{id}/complete/      # Terminer
+⭐ 10. AVIS (/reviews/)
+Requêtes de base
+bash
+GET    /api/v1/reviews/              # Liste des avis
+GET    /api/v1/reviews/{id}/         # Détail d'un avis
+POST   /api/v1/reviews/              # Créer un avis
+PUT    /api/v1/reviews/{id}/         # Modifier (admin/propriétaire)
+PATCH  /api/v1/reviews/{id}/         # Modifier partiellement
+DELETE /api/v1/reviews/{id}/         # Supprimer (admin/propriétaire)
+Filtres
+bash
+# Par utilisateur
+GET /api/v1/reviews/?user=5
+GET /api/v1/reviews/?user_name=john
+
+# Par véhicule
+GET /api/v1/reviews/?vehicle=10
+GET /api/v1/reviews/?vehicle_name=corolla
+
+# Par note
+GET /api/v1/reviews/?rating=5
+GET /api/v1/reviews/?rating_min=4
+GET /api/v1/reviews/?rating_max=3
+
+# Approuvé
+GET /api/v1/reviews/?is_approved=true
+
+# Recherche
+GET /api/v1/reviews/?search=excellent
+Actions spéciales
+bash
+POST /api/v1/reviews/{id}/approve/        # Approuver (admin)
+POST /api/v1/reviews/{id}/reply/          # Répondre (admin)
+🔔 11. NOTIFICATIONS (/notifications/)
+Requêtes de base
+bash
+GET    /api/v1/notifications/              # Liste des notifications
+GET    /api/v1/notifications/{id}/         # Détail d'une notification
+POST   /api/v1/notifications/              # Créer (admin/agent)
+DELETE /api/v1/notifications/{id}/         # Supprimer (admin/agent)
+Filtres
+bash
+# Par type
+GET /api/v1/notifications/?type=account
+GET /api/v1/notifications/?type=rental
+GET /api/v1/notifications/?type=sale
+GET /api/v1/notifications/?type=service
+GET /api/v1/notifications/?type=payment
+GET /api/v1/notifications/?type=promotion
+GET /api/v1/notifications/?type=system
+GET /api/v1/notifications/?type=reminder
+
+# Par statut
+GET /api/v1/notifications/?is_read=true
+GET /api/v1/notifications/?is_sent=true
+
+# Par dates
+GET /api/v1/notifications/?created_after=2026-06-01
+GET /api/v1/notifications/?created_before=2026-06-20
+
+# Recherche
+GET /api/v1/notifications/?search=promotion
+Actions spéciales
+bash
+POST /api/v1/notifications/{id}/read/        # Marquer comme lue
+POST /api/v1/notifications/read_all/         # Marquer toutes comme lues
+GET  /api/v1/notifications/unread_count/     # Nombre de non lues
+📊 12. TABLEAU DE BORD (/dashboard/)
+Statistiques générales
+bash
+GET /api/v1/dashboard/
+Statistiques de revenus
+bash
+GET /api/v1/revenue-stats/?period=week
+GET /api/v1/revenue-stats/?period=month
+GET /api/v1/revenue-stats/?period=year
+📝 13. EXEMPLES COMPLETS
+Recherche de véhicules disponibles
+bash
+# Véhicules disponibles à Douala, entre 200-500 FCFA/jour, 5 places
+GET /api/v1/vehicles/?location=Douala&rental_price_min=200&rental_price_max=500&seats=5&status=available
+
+# Véhicules Toyota avec climatisation
+GET /api/v1/vehicles/?brand_name=Toyota&features__contains=Climatisation
+
+# Véhicules haut de gamme avec bonne note
+GET /api/v1/vehicles/?rental_price_min=400&rating_gte=4.0
+Locations
+bash
+# Locations en cours du mois
+GET /api/v1/rentals/?status=ongoing&start_date_from=2026-06-01&start_date_to=2026-06-30
+
+# Locations d'un client
+GET /api/v1/rentals/?user=5&status=completed
+
+# Locations impayées
+GET /api/v1/rentals/?is_paid=false&status=confirmed
+Statistiques utilisateur
+bash
+# Clients vérifiés avec +5 locations
+GET /api/v1/users/?user_type=client&is_verified=true&total_rentals_gte=5
+
+# Clients avec dépenses > 100.000 FCFA
+GET /api/v1/users/?user_type=client&total_spent_gte=100000
+
+# Statistiques d'un client
+GET /api/v1/users/10/stats/
+Services
+bash
+# Services urgents en attente
+GET /api/v1/services/?priority=urgent&status=pending
+
+# Services d'un véhicule
+GET /api/v1/services/?vehicle=10
+Dashboard client
+bash
+# Locations actives
+GET /api/v1/rentals/?user=5&status=ongoing
+
+# Notifications non lues
+GET /api/v1/notifications/unread_count/
+GET /api/v1/notifications/?is_read=false
+
+# Avis du client
+GET /api/v1/reviews/?user=5
+🔧 14. PARAMÈTRES COMMUNS
+Pagination
+bash
+?page=1
+?page=2
+?page_size=10
+?page_size=20    # Défaut
+?page_size=50
+?page_size=100   # Maximum
+Tri
+bash
+# Croissant
+?ordering=champ
+
+# Décroissant
+?ordering=-champ
+
+# Multiple
+?ordering=champ1,-champ2
+Recherche
+bash
+# Recherche multi-champs
+?search=valeur
+
+# Recherche exacte
+?champ=valeur
+
+# Recherche insensible à la casse
+?champ__icontains=valeur
+
+# Filtres comparatifs
+?champ__gte=valeur    # Supérieur ou égal
+?champ__lte=valeur    # Inférieur ou égal
+?champ__gt=valeur     # Supérieur strict
+?champ__lt=valeur     # Inférieur strict
+?champ__isnull=true   # Null
+?champ__isnull=false  # Non null
+
+📋 RÉSUMÉ DES PERMISSIONS
+Méthode	Public	Authentifié	Admin/Agent	Admin
+GET /users/	❌	✅	✅	✅
+POST /users/	✅	✅	✅	✅
+PUT/PATCH /users/{id}/	❌	✅ (soi-même)	✅	✅
+DELETE /users/{id}/	❌	❌	❌	✅
+GET /brands/	✅	✅	✅	✅
+POST /brands/	❌	❌	❌	✅
+GET /vehicles/	✅	✅	✅	✅
+POST /vehicles/	❌	❌	✅	✅
+GET /rentals/	❌	✅	✅	✅
+POST /rentals/	❌	✅	✅	✅
+GET /reviews/	✅	✅	✅	✅
+POST /reviews/	❌	✅	✅	✅
+Fin de la documentation
+
+Documentation générée le 20 Juin 2026
+Version 1.0
+
+text
+
+---
+
+## 📥 Comment télécharger ce fichier
+
+1. **Copiez tout le contenu ci-dessus**
+2. **Créez un nouveau fichier** nommé `API_REQUESTS_COMPLETE.md`
+3. **Collez le contenu** dans le fichier
+4. **Enregistrez** le fichier
+
+Ou utilisez cette commande dans votre terminal :
+
+```bash
+# Créer le fichier
+touch API_REQUESTS_COMPLETE.md
+
+# Ouvrir avec votre éditeur
+nano API_REQUESTS_COMPLETE.md
+# ou
+code API_REQUESTS_COMPLETE.md
+
+# Coller le contenu et enregistrer
+Le fichier contient toutes les requêtes API disponibles dans votre application VehicleManagement ! 🚀
+
+
+les parametres de la methode retrieve dans un view django
+def retrieve(self, request, *args, **kwargs):
+    # ============================================
+    # INFORMATIONS DE BASE
+    # ============================================
+    request.method          # 'GET', 'POST', 'PUT', 'PATCH', 'DELETE'
+    request.path            # '/api/v1/vehicles/50/'
+    request.path_info       # '/api/v1/vehicles/50/'
+    request.get_full_path() # '/api/v1/vehicles/50/?include=reviews'
+    request.build_absolute_uri()  # 'http://localhost:8000/api/v1/vehicles/50/'
+    
+    # ============================================
+    # PARAMÈTRES DE L'URL (Query Parameters)
+    # ============================================
+    request.GET             # QueryDict {'include': ['reviews'], 'format': ['json']}
+    request.query_params    # QueryDict (DRF) - alias de GET
+    request.GET.get('include')  # 'reviews'
+    request.GET.getlist('ids')  # ['1', '2', '3']
+    request.GET.dict()      # {'include': 'reviews', 'format': 'json'}
+    
+    # ============================================
+    # DONNÉES DU CORPS (POST, PUT, PATCH)
+    # ============================================
+    request.POST            # QueryDict (données de formulaire)
+    request.body            # bytes (corps brut de la requête)
+    request.data            # Données parsées (DRF) - JSON, form-data, etc.
+    request.FILES           # Fichiers uploadés
+    
+    # ============================================
+    # HEADERS HTTP
+    # ============================================
+    request.headers         # HttpHeaders (objet style dict)
+    request.headers.get('Authorization')  # 'Bearer token...'
+    request.headers.get('Content-Type')   # 'application/json'
+    request.headers.get('Accept')         # 'application/json'
+    request.headers.get('Accept-Language') # 'fr-FR'
+    request.headers.get('User-Agent')     # 'Mozilla/5.0...'
+    request.headers.get('Referer')        # 'http://localhost:3000/'
+    request.headers.get('X-Requested-With') # 'XMLHttpRequest'
+    request.META            # Dict avec tous les métadonnées
+    
+    # ============================================
+    # UTILISATEUR & AUTHENTIFICATION
+    # ============================================
+    request.user            # Utilisateur connecté (User instance)
+    request.user.id         # ID de l'utilisateur
+    request.user.username   # Nom d'utilisateur
+    request.user.email      # Email
+    request.user.is_authenticated  # True/False
+    request.user.is_staff   # True/False
+    request.user.is_superuser  # True/False
+    request.user.groups     # Groupes de l'utilisateur
+    request.user.user_permissions  # Permissions directes
+    request.auth            # Informations d'authentification (DRF)
+    
+    # ============================================
+    # SESSION & COOKIES
+    # ============================================
+    request.session         # Session dict
+    request.session.get('user_id')  # Valeur de session
+    request.COOKIES         # Dict des cookies
+    request.COOKIES.get('csrftoken')  # Token CSRF
+    request.COOKIES.get('sessionid')  # ID de session
+    
+    # ============================================
+    # MÉTADONNÉES RÉSEAU
+    # ============================================
+    request.META.get('REMOTE_ADDR')      # IP client
+    request.META.get('REMOTE_HOST')      # Host client
+    request.META.get('REMOTE_PORT')      # Port client
+    request.META.get('HTTP_USER_AGENT')  # User Agent
+    request.META.get('HTTP_REFERER')     # Referer
+    request.META.get('HTTP_HOST')        # Nom d'hôte
+    request.META.get('SERVER_NAME')      # Nom du serveur
+    request.META.get('SERVER_PORT')      # Port du serveur
+    request.META.get('REQUEST_METHOD')   # Méthode HTTP
+    request.META.get('QUERY_STRING')     # Query string brute
+    
+    # ============================================
+    # URL ET ROUTAGE
+    # ============================================
+    request.resolver_match   # Résolveur d'URL
+    request.resolver_match.url_name  # Nom de la route 'vehicle-detail'
+    request.resolver_match.namespace # Namespace
+    request.resolver_match.func     # Fonction/View associée
+    request.resolver_match.args     # Arguments positionnels
+    request.resolver_match.kwargs   # Arguments nommés
+    
+    # ============================================
+    # CONTEXTE DRF
+    # ============================================
+    request.version          # Version de l'API (si configurée)
+    request.authenticators   # Liste des authenticators
+    request.parser_context   # Contexte du parser
+    request.stream           # Stream de la requête
+    request.encoding         # Encodage (utf-8)
+    request.content_type     # Content-Type
+    request.content_params   # Paramètres du Content-Type
