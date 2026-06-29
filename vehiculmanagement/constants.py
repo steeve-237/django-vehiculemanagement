@@ -4,6 +4,8 @@ Constantes globales pour VehicleManagement
 
 from decimal import Decimal
 
+from django.db import models
+
 # ============================================================================
 # PARAMÈTRES DE LOCATION
 # ============================================================================
@@ -192,4 +194,71 @@ USER_ROLE_PERMISSIONS = {
     'customer': ['view_own', 'edit_own'],
     'employee': ['view_all', 'edit_own'],
     'partner': ['view_own', 'edit_own'],
+}
+
+class RequestType(models.TextChoices):
+    """Types de demandes clients"""
+    RENTAL = 'rental', 'Demande de location'
+    PURCHASE = 'purchase', "Demande d'achat"
+    SELL = 'sell', 'Proposition de vente'
+
+class RequestStatus(models.TextChoices):
+    """Statuts des demandes clients"""
+    PENDING = 'pending', 'En attente'
+    IN_REVIEW = 'in_review', 'En cours d\'étude'
+    MEETING_REQUIRED = 'meeting_required', 'Entretien requis'
+    APPROVED = 'approved', 'Approuvée'
+    REJECTED = 'rejected', 'Rejetée'
+    COMPLETED = 'completed', 'Finalisée'
+
+class RequestStatusTransition(models.TextChoices):
+    """Transitions autorisées des statuts"""
+    PENDING_TO_REVIEW = 'pending_to_review'
+    REVIEW_TO_MEETING = 'review_to_meeting'
+    REVIEW_TO_APPROVED = 'review_to_approved'
+    REVIEW_TO_REJECTED = 'review_to_rejected'
+    MEETING_TO_REVIEW = 'meeting_to_review'
+    MEETING_TO_APPROVED = 'meeting_to_approved'
+    MEETING_TO_REJECTED = 'meeting_to_rejected'
+    APPROVED_TO_COMPLETED = 'approved_to_completed'
+    APPROVED_TO_REJECTED = 'approved_to_rejected'
+
+# ============================================================
+# CONFIGURATION DES STATUTS
+# ============================================================
+
+REQUEST_STATUS_COLORS = {
+    RequestStatus.PENDING: 'warning',
+    RequestStatus.IN_REVIEW: 'info',
+    RequestStatus.MEETING_REQUIRED: 'warning',
+    RequestStatus.APPROVED: 'success',
+    RequestStatus.REJECTED: 'danger',
+    RequestStatus.COMPLETED: 'secondary',
+}
+
+REQUEST_STATUS_LABELS = {
+    RequestStatus.PENDING: '⏳ En attente',
+    RequestStatus.IN_REVIEW: '🔍 En cours d\'étude',
+    RequestStatus.MEETING_REQUIRED: '📅 Entretien requis',
+    RequestStatus.APPROVED: '✅ Approuvée',
+    RequestStatus.REJECTED: '❌ Rejetée',
+    RequestStatus.COMPLETED: '✓ Finalisée',
+}
+
+REQUEST_TYPE_LABELS = {
+    RequestType.RENTAL: '🚗 Location',
+    RequestType.PURCHASE: '💰 Achat',
+    RequestType.SELL: '📤 Vente',
+}
+
+# ============================================================
+# PERMISSIONS CUSTOM
+# ============================================================
+
+REQUEST_PERMISSIONS = {
+    'can_view_requests': 'Can view client requests',
+    'can_manage_requests': 'Can manage client requests',
+    'can_approve_requests': 'Can approve client requests',
+    'can_reject_requests': 'Can reject client requests',
+    'can_change_request_status': 'Can change request status',
 }

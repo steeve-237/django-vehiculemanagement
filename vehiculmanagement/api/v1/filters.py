@@ -1,3 +1,4 @@
+# vehiculmanagement/api/v1/filters.py
 """
 Filtres pour l'API v1
 """
@@ -5,11 +6,17 @@ Filtres pour l'API v1
 from django_filters import rest_framework as filters
 from django.db.models import Q
 from django.utils import timezone
+
+from vehiculmanagement.constants import RequestStatus, RequestType
 from ...models import (
-    User, Brand, Category, VehicleModel, Vehicle, 
+    ClientRequest, User, Brand, Category, VehicleModel, Vehicle, 
     Rental, Sale, ServiceRequest, Notification, Review
 )
 
+
+# ============================================================================
+# 1. FILTRES UTILISATEURS
+# ============================================================================
 
 class UserFilter(filters.FilterSet):
     """Filtres pour les utilisateurs"""
@@ -54,6 +61,10 @@ class UserFilter(filters.FilterSet):
         )
 
 
+# ============================================================================
+# 2. FILTRES MARQUES
+# ============================================================================
+
 class BrandFilter(filters.FilterSet):
     """Filtres pour les marques"""
     
@@ -76,6 +87,10 @@ class BrandFilter(filters.FilterSet):
             Q(description__icontains=value)
         )
 
+
+# ============================================================================
+# 3. FILTRES CATÉGORIES
+# ============================================================================
 
 class CategoryFilter(filters.FilterSet):
     """Filtres pour les catégories"""
@@ -104,6 +119,10 @@ class CategoryFilter(filters.FilterSet):
             Q(description__icontains=value)
         )
 
+
+# ============================================================================
+# 4. FILTRES MODÈLES DE VÉHICULES
+# ============================================================================
 
 class VehicleModelFilter(filters.FilterSet):
     """Filtres pour les modèles de véhicules"""
@@ -138,6 +157,10 @@ class VehicleModelFilter(filters.FilterSet):
             Q(fuel_type__icontains=value)
         )
 
+
+# ============================================================================
+# 5. FILTRES VÉHICULES
+# ============================================================================
 
 class VehicleFilter(filters.FilterSet):
     """Filtres pour les véhicules"""
@@ -215,7 +238,6 @@ class VehicleFilter(filters.FilterSet):
     def filter_available_from(self, queryset, name, value):
         """Filtre les véhicules disponibles à partir d'une date"""
         from ...models import Rental
-        # Exclure les véhicules déjà réservés pour cette période
         rented_vehicles = Rental.objects.filter(
             status__in=['confirmed', 'ongoing'],
             start_date__lt=value,
@@ -233,6 +255,10 @@ class VehicleFilter(filters.FilterSet):
         ).values_list('vehicle_id', flat=True)
         return queryset.exclude(id__in=rented_vehicles)
 
+
+# ============================================================================
+# 6. FILTRES LOCATIONS
+# ============================================================================
 
 class RentalFilter(filters.FilterSet):
     """Filtres pour les locations"""
@@ -315,6 +341,10 @@ class RentalFilter(filters.FilterSet):
         return queryset
 
 
+# ============================================================================
+# 7. FILTRES VENTES
+# ============================================================================
+
 class SaleFilter(filters.FilterSet):
     """Filtres pour les ventes"""
     
@@ -381,6 +411,10 @@ class SaleFilter(filters.FilterSet):
         )
 
 
+# ============================================================================
+# 8. FILTRES DEMANDES DE SERVICE
+# ============================================================================
+
 class ServiceRequestFilter(filters.FilterSet):
     """Filtres pour les demandes de service"""
     
@@ -443,6 +477,10 @@ class ServiceRequestFilter(filters.FilterSet):
         )
 
 
+# ============================================================================
+# 9. FILTRES AVIS
+# ============================================================================
+
 class ReviewFilter(filters.FilterSet):
     """Filtres pour les avis"""
     
@@ -494,6 +532,10 @@ class ReviewFilter(filters.FilterSet):
         )
 
 
+# ============================================================================
+# 10. FILTRES NOTIFICATIONS
+# ============================================================================
+
 class NotificationFilter(filters.FilterSet):
     """Filtres pour les notifications"""
     
@@ -526,4 +568,87 @@ class NotificationFilter(filters.FilterSet):
             Q(user__first_name__icontains=value) |
             Q(user__last_name__icontains=value) |
             Q(user__username__icontains=value)
+        )
+
+
+# ============================================================================
+# 11. FILTRES DEMANDES CLIENTS
+# ============================================================================
+
+class ClientRequestFilter(filters.FilterSet):
+    """Filtres pour les demandes clients"""
+    
+    # Filtres de base
+    request_type = filters.ChoiceFilter(choices=RequestType.choices)
+    status = filters.ChoiceFilter(choices=RequestStatus.choices)
+    
+    # Filtres par utilisateur
+    user = filters.NumberFilter(field_name='user_id')
+    user_name = filters.CharFilter(method='filter_user_name')
+    
+    # Filtres par véhicule
+    vehicle = filters.NumberFilter(field_name='vehicle_id')
+    vehicle_name = filters.CharFilter(method='filter_vehicle_name')
+    
+    # Filtres par agent
+    agent = filters.NumberFilter(field_name='agent_id')
+    agent_name = filters.CharFilter(method='filter_agent_name')
+    
+    # Filtres de date
+    created_after = filters.DateTimeFilter(field_name='created_at', lookup_expr='gte')
+    created_before = filters.DateTimeFilter(field_name='created_at', lookup_expr='lte')
+    
+    # Recherche
+    search = filters.CharFilter(method='filter_search')
+    
+    class Meta:
+        model = ClientRequest
+        fields = {
+            'request_type': ['exact'],
+            'status': ['exact'],
+            'user': ['exact'],
+            'vehicle': ['exact'],
+            'agent': ['exact', 'isnull'],
+            'created_at': ['gte', 'lte'],
+            'full_name': ['icontains'],
+            'phone': ['icontains'],
+            'email': ['icontains'],
+            'identity_number': ['icontains'],
+        }
+    
+    def filter_user_name(self, queryset, name, value):
+        """Filtre par nom d'utilisateur"""
+        return queryset.filter(
+            Q(user__first_name__icontains=value) |
+            Q(user__last_name__icontains=value) |
+            Q(user__username__icontains=value)
+        )
+    
+    def filter_vehicle_name(self, queryset, name, value):
+        """Filtre par nom de véhicule"""
+        return queryset.filter(
+            Q(vehicle__model__name__icontains=value) |
+            Q(vehicle__model__brand__name__icontains=value) |
+            Q(vehicle__license_plate__icontains=value)
+        )
+    
+    def filter_agent_name(self, queryset, name, value):
+        """Filtre par nom d'agent"""
+        return queryset.filter(
+            Q(agent__first_name__icontains=value) |
+            Q(agent__last_name__icontains=value) |
+            Q(agent__username__icontains=value)
+        )
+    
+    def filter_search(self, queryset, name, value):
+        """Recherche globale"""
+        return queryset.filter(
+            Q(full_name__icontains=value) |
+            Q(phone__icontains=value) |
+            Q(email__icontains=value) |
+            Q(identity_number__icontains=value) |
+            Q(address__icontains=value) |
+            Q(vehicle__model__name__icontains=value) |
+            Q(vehicle__model__brand__name__icontains=value) |
+            Q(vehicle__license_plate__icontains=value)
         )

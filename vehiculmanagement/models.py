@@ -10,6 +10,8 @@ from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 from decimal import Decimal
 
+from vehiculmanagement.constants import RequestStatus, RequestType
+
 
 # ============================================================================
 # 1. MODÈLE UTILISATEUR
@@ -660,7 +662,6 @@ class RentalHistory(models.Model):
 # ============================================================================
 # 12. MODÈLE ACTIVITÉ (Log)
 # ============================================================================
-
 class ActivityLog(models.Model):
     """Journal des activités utilisateur"""
     
@@ -674,9 +675,19 @@ class ActivityLog(models.Model):
         ('rental', '🚗 Location'),
         ('sale', '💰 Vente'),
         ('payment', '💳 Paiement'),
+        ('request', '📋 Demande'),  # ✅ Ajouté
+        ('approve', '✅ Approbation'),  # ✅ Ajouté
+        ('reject', '❌ Rejet'),  # ✅ Ajouté
     )
     
-    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='activities', verbose_name="Utilisateur")
+    user = models.ForeignKey(
+        User, 
+        on_delete=models.SET_NULL,  # ✅ CORRIGÉ: au lieu de CASCADE
+        null=True,                  # ✅ CORRIGÉ: autoriser NULL
+        blank=True,
+        related_name='activities',
+        verbose_name="Utilisateur"
+    )
     action = models.CharField(max_length=20, choices=ACTION_CHOICES, verbose_name="Action")
     model_name = models.CharField(max_length=50, verbose_name="Modèle")
     object_id = models.PositiveIntegerField(verbose_name="ID de l'objet")
@@ -684,13 +695,218 @@ class ActivityLog(models.Model):
     data = models.JSONField(default=dict, blank=True, verbose_name="Données")
     ip_address = models.GenericIPAddressField(null=True, blank=True, verbose_name="Adresse IP")
     user_agent = models.TextField(blank=True, verbose_name="User Agent")
-    
     created_at = models.DateTimeField(auto_now_add=True, verbose_name="Date de création")
+    updated_at = models.DateTimeField(auto_now=True, verbose_name="Date de mise à jour")  # ✅ Ajouté
     
     class Meta:
         verbose_name = "Journal d'activité"
         verbose_name_plural = "Journaux d'activité"
         ordering = ['-created_at']
+        indexes = [
+            models.Index(fields=['user', 'created_at']),
+            models.Index(fields=['model_name', 'object_id']),
+            models.Index(fields=['action']),
+        ]
     
     def __str__(self):
-        return f"{self.user.get_full_name()} - {self.get_action_display()} - {self.object_repr}"
+        return f"{self.user.get_full_name() if self.user else 'Système'} - {self.get_action_display()} - {self.object_repr}"    
+
+# ============================================================================
+# 13. MODÈLE DEMANDE CLIENT
+# ============================================================================
+
+class ClientRequest(models.Model):
+    """
+    Demande client (location, achat, vente)
+    """
+    
+    # Références
+    user = models.ForeignKey(
+        User, 
+        on_delete=models.CASCADE, 
+        related_name='client_requests',
+        verbose_name="Client"
+    )
+    vehicle = models.ForeignKey(
+        Vehicle, 
+        on_delete=models.CASCADE, 
+        related_name='client_requests',
+        verbose_name="Véhicule"
+    )
+    agent = models.ForeignKey(
+        User, 
+        on_delete=models.SET_NULL, 
+        null=True, 
+        blank=True, 
+        related_name='handled_requests',
+        verbose_name="Agent traitant"
+    )
+    
+    # Type et statut
+    request_type = models.CharField(
+        max_length=20,
+        choices=RequestType.choices,
+        verbose_name="Type de demande"
+    )
+    status = models.CharField(
+        max_length=20,
+        choices=RequestStatus.choices,
+        default=RequestStatus.PENDING,
+        verbose_name="Statut"
+    )
+    
+    # Informations client
+    full_name = models.CharField(max_length=200, verbose_name="Nom complet")
+    phone = models.CharField(max_length=20, verbose_name="Téléphone")
+    email = models.EmailField(verbose_name="Email")
+    identity_number = models.CharField(
+        max_length=50, 
+        verbose_name="Numéro de pièce d'identité"
+    )
+    address = models.TextField(verbose_name="Adresse")
+    
+    # Informations spécifiques au type de demande
+    additional_info = models.JSONField(
+        default=dict, 
+        blank=True,
+        verbose_name="Informations complémentaires"
+    )
+    
+    # Documents
+    documents = models.JSONField(
+        default=list, 
+        blank=True,
+        verbose_name="Documents"
+    )
+    
+    # Rejet
+    rejection_reason = models.TextField(
+        blank=True, 
+        verbose_name="Raison du rejet"
+    )
+    
+    # Entretien
+    meeting_scheduled_at = models.DateTimeField(
+        null=True, 
+        blank=True,
+        verbose_name="Date de l'entretien"
+    )
+    meeting_notes = models.TextField(
+        blank=True,
+        verbose_name="Notes d'entretien"
+    )
+    
+    # Dates
+    created_at = models.DateTimeField(auto_now_add=True, verbose_name="Date de création")
+    updated_at = models.DateTimeField(auto_now=True, verbose_name="Date de mise à jour")
+    
+    class Meta:
+        verbose_name = "Demande client"
+        verbose_name_plural = "Demandes clients"
+        ordering = ['-created_at']
+        indexes = [
+            models.Index(fields=['status']),
+            models.Index(fields=['user', 'status']),
+            models.Index(fields=['vehicle', 'status']),
+        ]
+    
+    def __str__(self):
+        return f"{self.get_request_type_display()} - {self.full_name} - {self.get_status_display()}"
+    
+    def can_transition_to(self, new_status):
+        """Vérifie si la transition de statut est autorisée"""
+        transitions = {
+            RequestStatus.PENDING: [RequestStatus.IN_REVIEW, RequestStatus.REJECTED],
+            RequestStatus.IN_REVIEW: [
+                RequestStatus.MEETING_REQUIRED,
+                RequestStatus.APPROVED,
+                RequestStatus.REJECTED
+            ],
+            RequestStatus.MEETING_REQUIRED: [
+                RequestStatus.IN_REVIEW,
+                RequestStatus.APPROVED,
+                RequestStatus.REJECTED
+            ],
+            RequestStatus.APPROVED: [RequestStatus.COMPLETED, RequestStatus.REJECTED],
+            RequestStatus.REJECTED: [],
+            RequestStatus.COMPLETED: [],
+        }
+        return new_status in transitions.get(self.status, [])
+
+# ============================================================================
+# 14. MODÈLE COMMENTAIRE DE DEMANDE
+# ============================================================================
+
+class RequestComment(models.Model):
+    """
+    Commentaire sur une demande client
+    """
+    
+    request = models.ForeignKey(
+        ClientRequest,
+        on_delete=models.CASCADE,
+        related_name='comments',
+        verbose_name="Demande"
+    )
+    user = models.ForeignKey(
+        User,
+        on_delete=models.CASCADE,
+        related_name='request_comments',
+        verbose_name="Auteur"
+    )
+    content = models.TextField(verbose_name="Contenu")
+    is_internal = models.BooleanField(
+        default=False,
+        verbose_name="Commentaire interne"
+    )
+    created_at = models.DateTimeField(auto_now_add=True, verbose_name="Date de création")
+    
+    class Meta:
+        verbose_name = "Commentaire de demande"
+        verbose_name_plural = "Commentaires de demandes"
+        ordering = ['created_at']
+    
+    def __str__(self):
+        return f"Commentaire #{self.id} - {self.request}"
+
+# ============================================================================
+# 15. MODÈLE HISTORIQUE DE DEMANDE
+# ============================================================================
+
+class RequestHistory(models.Model):
+    """
+    Historique des changements de statut
+    """
+    
+    request = models.ForeignKey(
+        ClientRequest,
+        on_delete=models.CASCADE,
+        related_name='history',
+        verbose_name="Demande"
+    )
+    user = models.ForeignKey(
+        User,
+        on_delete=models.CASCADE,
+        related_name='request_history',
+        verbose_name="Utilisateur"
+    )
+    status_from = models.CharField(
+        max_length=20,
+        choices=RequestStatus.choices,
+        verbose_name="Ancien statut"
+    )
+    status_to = models.CharField(
+        max_length=20,
+        choices=RequestStatus.choices,
+        verbose_name="Nouveau statut"
+    )
+    comment = models.TextField(blank=True, verbose_name="Commentaire")
+    created_at = models.DateTimeField(auto_now_add=True, verbose_name="Date de création")
+    
+    class Meta:
+        verbose_name = "Historique de demande"
+        verbose_name_plural = "Historiques de demandes"
+        ordering = ['-created_at']
+    
+    def __str__(self):
+        return f"{self.request} - {self.status_from} → {self.status_to}"

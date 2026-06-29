@@ -2,8 +2,10 @@
 """
 Signaux pour VehicleManagement
 Gestion automatique des groupes, permissions, logs, notifications et métriques
+Version adaptée pour supporter le seeding et les cas sans utilisateur
 """
 
+import sys
 from django.db.models.signals import (
     post_save, pre_save, post_delete, 
     pre_delete, m2m_changed, post_migrate
@@ -20,6 +22,46 @@ from .models import (
     Rental, Sale, ServiceRequest, Notification, Review,
     RentalHistory, ActivityLog
 )
+
+# ============================================================
+# DÉTECTION DU MODE SEED
+# ============================================================
+
+def is_seeding():
+    """Vérifie si nous sommes en mode seeding"""
+    return 'seed' in sys.argv or 'loaddata' in sys.argv
+
+def get_system_user():
+    """Récupère ou crée l'utilisateur système pour les logs"""
+    try:
+        system_user, created = User.objects.get_or_create(
+            username='system',
+            defaults={
+                'email': 'system@vehicule.com',
+                'password': 'system123',
+                'first_name': 'System',
+                'last_name': 'User',
+                'user_type': 'admin',
+                'is_staff': True,
+                'is_superuser': True,
+                'is_verified': True,
+                'phone': '+237 600 00 00 00'
+            }
+        )
+        if created:
+            from django.contrib.auth.hashers import make_password
+            system_user.password = make_password('system123')
+            system_user.save()
+        return system_user
+    except Exception:
+        try:
+            return User.objects.first() or User.objects.create(
+                username='system',
+                email='system@vehicule.com',
+                password='system123'
+            )
+        except:
+            return None
 
 
 # ============================================================================
@@ -219,6 +261,9 @@ def capture_user_changes(sender, instance, **kwargs):
 def handle_user_groups(sender, instance, created, **kwargs):
     """Gère l'assignation automatique des groupes"""
     
+    if is_seeding():
+        return
+    
     if created:
         group_name = get_default_group_for_user(instance)
         assign_user_group(instance, group_name)
@@ -262,6 +307,9 @@ def handle_user_groups(sender, instance, created, **kwargs):
 def log_user_activity(sender, instance, created, **kwargs):
     """Log les activités des utilisateurs"""
     
+    if is_seeding():
+        return
+    
     if created:
         ActivityLog.objects.create(
             user=instance,
@@ -288,6 +336,9 @@ def log_user_activity(sender, instance, created, **kwargs):
 @receiver(post_save, sender=User)
 def notify_role_change(sender, instance, created, **kwargs):
     """Envoie une notification quand le rôle change"""
+    if is_seeding():
+        return
+    
     if not created and hasattr(instance, '_old_user_type'):
         Notification.objects.create(
             user=instance,
@@ -305,13 +356,31 @@ def notify_role_change(sender, instance, created, **kwargs):
 # 5. SIGNALS POUR VEHICULE
 # ============================================================================
 
+def get_log_user():
+    """Retourne l'utilisateur pour les logs"""
+    try:
+        from threading import local
+        _thread_locals = local()
+        if hasattr(_thread_locals, 'user'):
+            return _thread_locals.user
+    except:
+        pass
+    
+    return get_system_user()
+
+
 @receiver(post_save, sender=Vehicle)
 def log_vehicle_activity(sender, instance, created, **kwargs):
     """Log les activités sur les véhicules"""
     
+    if is_seeding():
+        return
+    
+    user = get_log_user()
+    
     if created:
         ActivityLog.objects.create(
-            user=None,
+            user=user,
             action='create',
             model_name='vehicle',
             object_id=instance.id,
@@ -324,12 +393,11 @@ def log_vehicle_activity(sender, instance, created, **kwargs):
             }
         )
     else:
-        # Vérifier si le statut a changé
         try:
             old = Vehicle.objects.get(pk=instance.pk)
             if old.status != instance.status:
                 ActivityLog.objects.create(
-                    user=None,
+                    user=user,
                     action='update',
                     model_name='vehicle',
                     object_id=instance.id,
@@ -347,8 +415,14 @@ def log_vehicle_activity(sender, instance, created, **kwargs):
 @receiver(pre_delete, sender=Vehicle)
 def log_vehicle_deletion(sender, instance, **kwargs):
     """Log la suppression d'un véhicule"""
+    
+    if is_seeding():
+        return
+    
+    user = get_log_user()
+    
     ActivityLog.objects.create(
-        user=None,
+        user=user,
         action='delete',
         model_name='vehicle',
         object_id=instance.id,
@@ -369,6 +443,10 @@ def log_vehicle_deletion(sender, instance, **kwargs):
 @receiver(post_save, sender=Rental)
 def handle_rental_created(sender, instance, created, **kwargs):
     """Gère la création de location"""
+    
+    if is_seeding():
+        return
+    
     if created:
         # Mettre à jour les statistiques du véhicule
         instance.vehicle.total_rentals += 1
@@ -417,6 +495,10 @@ def handle_rental_status_change(sender, instance, **kwargs):
 @receiver(post_save, sender=Rental)
 def handle_rental_status_update(sender, instance, created, **kwargs):
     """Gère les changements de statut de la location"""
+    
+    if is_seeding():
+        return
+    
     if not created and hasattr(instance, '_status_changed'):
         
         # Mettre à jour le véhicule
@@ -465,7 +547,10 @@ def handle_rental_status_update(sender, instance, created, **kwargs):
 @receiver(post_delete, sender=Rental)
 def handle_rental_deleted(sender, instance, **kwargs):
     """Gère la suppression d'une location"""
-    # Réduire les statistiques
+    
+    if is_seeding():
+        return
+    
     instance.vehicle.total_rentals = max(0, instance.vehicle.total_rentals - 1)
     instance.vehicle.save(update_fields=['total_rentals'])
     
@@ -480,13 +565,15 @@ def handle_rental_deleted(sender, instance, **kwargs):
 @receiver(post_save, sender=Sale)
 def handle_sale_created(sender, instance, created, **kwargs):
     """Gère la création de vente"""
+    
+    if is_seeding():
+        return
+    
     if created:
-        # Mettre à jour les statistiques de l'utilisateur
         instance.user.total_purchases += 1
         instance.user.total_spent += instance.total_price
         instance.user.save(update_fields=['total_purchases', 'total_spent'])
         
-        # Notification
         Notification.objects.create(
             user=instance.user,
             type='sale',
@@ -517,8 +604,11 @@ def handle_sale_status_change(sender, instance, **kwargs):
 @receiver(post_save, sender=Sale)
 def handle_sale_status_update(sender, instance, created, **kwargs):
     """Gère les changements de statut de la vente"""
+    
+    if is_seeding():
+        return
+    
     if not created and hasattr(instance, '_status_changed'):
-        # Notification
         if instance.status == 'completed':
             Notification.objects.create(
                 user=instance.user,
@@ -539,8 +629,11 @@ def handle_sale_status_update(sender, instance, created, **kwargs):
 @receiver(post_save, sender=ServiceRequest)
 def handle_service_created(sender, instance, created, **kwargs):
     """Gère la création de demande de service"""
+    
+    if is_seeding():
+        return
+    
     if created:
-        # Notification aux mécaniciens
         mechanics = User.objects.filter(user_type='mechanic')
         for mechanic in mechanics:
             Notification.objects.create(
@@ -574,8 +667,11 @@ def handle_service_status_change(sender, instance, **kwargs):
 @receiver(post_save, sender=ServiceRequest)
 def handle_service_status_update(sender, instance, created, **kwargs):
     """Gère les changements de statut du service"""
+    
+    if is_seeding():
+        return
+    
     if not created and hasattr(instance, '_status_changed'):
-        # Notification au client
         if instance.status == 'completed':
             Notification.objects.create(
                 user=instance.user,
@@ -596,8 +692,11 @@ def handle_service_status_update(sender, instance, created, **kwargs):
 @receiver(post_save, sender=Review)
 def handle_review_created(sender, instance, created, **kwargs):
     """Met à jour la note moyenne du véhicule"""
+    
+    if is_seeding():
+        return
+    
     if created:
-        # Notification
         Notification.objects.create(
             user=instance.vehicle.model.brand.user if hasattr(instance.vehicle.model.brand, 'user') else None,
             type='system',
@@ -614,6 +713,10 @@ def handle_review_created(sender, instance, created, **kwargs):
 @receiver(post_save, sender=Review)
 def update_vehicle_rating(sender, instance, created, **kwargs):
     """Met à jour la note moyenne du véhicule après sauvegarde"""
+    
+    if is_seeding():
+        return
+    
     if instance.is_approved:
         vehicle = instance.vehicle
         reviews = Review.objects.filter(vehicle=vehicle, is_approved=True)
@@ -635,61 +738,89 @@ def handle_notification_sent(sender, instance, **kwargs):
 
 
 # ============================================================================
-# 11. SIGNALS POUR ACTIVITY LOG
-# ============================================================================
-
-@receiver(pre_save, sender=ActivityLog)
-def handle_activity_log(sender, instance, **kwargs):
-    """Ajoute automatiquement l'IP et le user-agent si possible"""
-    # Les données sont déjà fournies par la vue
-    pass
-
-
-# ============================================================================
-# 12. SIGNALS POUR BRAND, CATEGORY, VEHICLEMODEL
+# 11. SIGNALS POUR BRAND, CATEGORY, VEHICLEMODEL
 # ============================================================================
 
 @receiver(post_save, sender=Brand)
 def log_brand_activity(sender, instance, created, **kwargs):
     """Log les activités sur les marques"""
-    if created:
-        ActivityLog.objects.create(
-            user=None,
-            action='create',
-            model_name='brand',
-            object_id=instance.id,
-            object_repr=instance.name,
-            data={'country': instance.country}
-        )
+    
+    if is_seeding():
+        return
+    
+    user = get_log_user()
+    
+    ActivityLog.objects.create(
+        user=user,
+        action='create' if created else 'update',
+        model_name='brand',
+        object_id=instance.id,
+        object_repr=instance.name,
+        data={'country': instance.country}
+    )
 
 
 @receiver(post_save, sender=Category)
 def log_category_activity(sender, instance, created, **kwargs):
     """Log les activités sur les catégories"""
-    if created:
-        ActivityLog.objects.create(
-            user=None,
-            action='create',
-            model_name='category',
-            object_id=instance.id,
-            object_repr=instance.name,
-            data={'parent': instance.parent.name if instance.parent else None}
-        )
+    
+    if is_seeding():
+        return
+    
+    user = get_log_user()
+    
+    ActivityLog.objects.create(
+        user=user,
+        action='create' if created else 'update',
+        model_name='category',
+        object_id=instance.id,
+        object_repr=instance.name,
+        data={'parent': instance.parent.name if instance.parent else None}
+    )
 
 
 @receiver(post_save, sender=VehicleModel)
 def log_vehiclemodel_activity(sender, instance, created, **kwargs):
     """Log les activités sur les modèles de véhicules"""
-    if created:
-        ActivityLog.objects.create(
-            user=None,
-            action='create',
-            model_name='vehiclemodel',
-            object_id=instance.id,
-            object_repr=f"{instance.brand.name} {instance.name}",
-            data={
-                'brand': instance.brand.name,
-                'year': instance.year,
-                'fuel_type': instance.fuel_type
-            }
-        )
+    
+    if is_seeding():
+        return
+    
+    user = get_log_user()
+    
+    ActivityLog.objects.create(
+        user=user,
+        action='create' if created else 'update',
+        model_name='vehiclemodel',
+        object_id=instance.id,
+        object_repr=f"{instance.brand.name} {instance.name}",
+        data={
+            'brand': instance.brand.name,
+            'year': instance.year,
+            'fuel_type': instance.fuel_type
+        }
+    )
+
+
+# ============================================================================
+# 12. THREAD LOCAL MIDDLEWARE
+# ============================================================================
+
+class ThreadLocalMiddleware:
+    """
+    Middleware pour stocker l'utilisateur courant dans le thread local.
+    Permet aux signaux d'accéder à l'utilisateur qui a fait l'action.
+    """
+    
+    def __init__(self, get_response):
+        self.get_response = get_response
+    
+    def __call__(self, request):
+        from threading import local
+        _thread_locals = local()
+        
+        if hasattr(request, 'user'):
+            _thread_locals.user = request.user
+        
+        response = self.get_response(request)
+        return response

@@ -12,8 +12,10 @@ from decimal import Decimal
 from django.contrib.auth import authenticate
 from rest_framework_simplejwt.tokens import RefreshToken
 
+from vehiculmanagement.constants import REQUEST_STATUS_LABELS, REQUEST_TYPE_LABELS, RequestStatus, RequestType
+
 from ...models import (
-    User, Brand, Category, VehicleModel, Vehicle,
+    ClientRequest, RequestComment, RequestHistory, User, Brand, Category, VehicleModel, Vehicle,
     Rental, Sale, ServiceRequest, Notification, Review,
     RentalHistory, ActivityLog
 )
@@ -493,6 +495,167 @@ class RentalSerializer(serializers.ModelSerializer):
             return rental
 
 
+class RentalStatsSerializer(serializers.Serializer):
+    """
+    ✅ Sérialiseur dédié pour les statistiques des locations.
+    Avec validation, formatage et documentation automatique.
+    """
+    
+    # ============================================================
+    # STATISTIQUES DE BASE
+    # ============================================================
+    total = serializers.IntegerField(
+        min_value=0,
+        help_text="Nombre total de locations"
+    )
+    pending = serializers.IntegerField(
+        min_value=0,
+        help_text="Locations en attente"
+    )
+    confirmed = serializers.IntegerField(
+        min_value=0,
+        help_text="Locations confirmées"
+    )
+    ongoing = serializers.IntegerField(
+        min_value=0,
+        help_text="Locations en cours"
+    )
+    completed = serializers.IntegerField(
+        min_value=0,
+        help_text="Locations terminées"
+    )
+    cancelled = serializers.IntegerField(
+        min_value=0,
+        help_text="Locations annulées"
+    )
+    overdue = serializers.IntegerField(
+        min_value=0,
+        help_text="Locations en retard"
+    )
+    active_rentals = serializers.IntegerField(
+        min_value=0,
+        help_text="Locations actives (en cours)"
+    )
+    
+    # ============================================================
+    # REVENUS AVEC FORMATAGE
+    # ============================================================
+    total_revenue = serializers.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        help_text="Revenus totaux (FCFA)"
+    )
+    period_revenue = serializers.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        help_text="Revenus de la période (FCFA)"
+    )
+    previous_period_revenue = serializers.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        help_text="Revenus de la période précédente (FCFA)"
+    )
+    
+    # ============================================================
+    # PAIEMENTS
+    # ============================================================
+    paid = serializers.IntegerField(
+        min_value=0,
+        help_text="Locations payées"
+    )
+    unpaid = serializers.IntegerField(
+        min_value=0,
+        help_text="Locations non payées"
+    )
+    paid_amount = serializers.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        help_text="Montant total payé (FCFA)"
+    )
+    
+    # ============================================================
+    # MOYENNES
+    # ============================================================
+    avg_days = serializers.DecimalField(
+        max_digits=5,
+        decimal_places=1,
+        help_text="Durée moyenne des locations (jours)"
+    )
+    
+    # ============================================================
+    # CHANGEMENTS
+    # ============================================================
+    changes = serializers.DictField(
+        child=serializers.IntegerField(),
+        help_text="Évolution en pourcentage"
+    )
+    
+    # ============================================================
+    # PÉRIODE
+    # ============================================================
+    period = serializers.ChoiceField(
+        choices=['week', 'month', 'year'],
+        help_text="Période d'analyse"
+    )
+    start_date = serializers.DateTimeField(
+        help_text="Date de début de la période"
+    )
+    end_date = serializers.DateTimeField(
+        help_text="Date de fin de la période"
+    )
+    
+    # ============================================================
+    # CHAMPS FORMATÉS (pour le frontend)
+    # ============================================================
+    total_revenue_formatted = serializers.SerializerMethodField()
+    period_revenue_formatted = serializers.SerializerMethodField()
+    paid_amount_formatted = serializers.SerializerMethodField()
+    occupation_rate = serializers.SerializerMethodField()
+    
+    def get_total_revenue_formatted(self, obj):
+        """Formatage des revenus totaux"""
+        return f"{obj['total_revenue']:,.0f} FCFA"
+    
+    def get_period_revenue_formatted(self, obj):
+        """Formatage des revenus de la période"""
+        return f"{obj['period_revenue']:,.0f} FCFA"
+    
+    def get_paid_amount_formatted(self, obj):
+        """Formatage du montant payé"""
+        return f"{obj['paid_amount']:,.0f} FCFA"
+    
+    def get_occupation_rate(self, obj):
+        """Taux d'occupation (locations actives / total)"""
+        if obj['total'] == 0:
+            return 0
+        return round((obj['active_rentals'] / obj['total']) * 100)
+    
+    # ============================================================
+    # VALIDATION PERSONNALISÉE
+    # ============================================================
+    def validate(self, data):
+        """Validation croisée des données"""
+        # ✅ Vérifier que pending + confirmed + ongoing + completed + cancelled + overdue = total
+        total_calc = (
+            data.get('pending', 0) +
+            data.get('confirmed', 0) +
+            data.get('ongoing', 0) +
+            data.get('completed', 0) +
+            data.get('cancelled', 0) +
+            data.get('overdue', 0)
+        )
+        
+        if total_calc != data.get('total', 0):
+            # C'est une incohérence, mais on ne bloque pas, on log juste
+            import logging
+            logger = logging.getLogger(__name__)
+            logger.warning(
+                f"Incohérence dans les statistiques: total={data.get('total')}, "
+                f"somme des statuts={total_calc}"
+            )
+        
+        return data
+
 class RentalHistorySerializer(serializers.ModelSerializer):
     """Sérialiseur pour RentalHistory"""
     
@@ -729,3 +892,176 @@ class RevenueStatsSerializer(serializers.Serializer):
     rentals = serializers.DecimalField(max_digits=12, decimal_places=2)
     sales = serializers.DecimalField(max_digits=12, decimal_places=2)
     services = serializers.DecimalField(max_digits=12, decimal_places=2)
+
+# ============================================================================
+# SÉRIALISEURS POUR LES DEMANDES CLIENTS
+# ============================================================================
+
+class RequestCommentSerializer(serializers.ModelSerializer):
+    """Sérialiseur pour les commentaires de demande"""
+    
+    user_name = serializers.CharField(source='user.full_name', read_only=True)
+    user_avatar = serializers.CharField(source='user.profile_picture', read_only=True)
+    
+    class Meta:
+        model = RequestComment
+        fields = [
+            'id', 'request', 'user', 'user_name', 'user_avatar',
+            'content', 'is_internal', 'created_at'
+        ]
+        read_only_fields = ['id', 'created_at']
+
+class RequestHistorySerializer(serializers.ModelSerializer):
+    """Sérialiseur pour l'historique des demandes"""
+    
+    user_name = serializers.CharField(source='user.full_name', read_only=True)
+    status_from_display = serializers.CharField(source='get_status_from_display', read_only=True)
+    status_to_display = serializers.CharField(source='get_status_to_display', read_only=True)
+    
+    class Meta:
+        model = RequestHistory
+        fields = [
+            'id', 'request', 'user', 'user_name',
+            'status_from', 'status_from_display',
+            'status_to', 'status_to_display',
+            'comment', 'created_at'
+        ]
+        read_only_fields = ['id', 'created_at']
+
+class ClientRequestSerializer(serializers.ModelSerializer):
+    """Sérialiseur principal pour les demandes clients"""
+    
+    # Champs enrichis
+    user_details = UserBaseSerializer(source='user', read_only=True)
+    vehicle_details = VehicleSimpleSerializer(source='vehicle', read_only=True)
+    agent_details = UserBaseSerializer(source='agent', read_only=True)
+    
+    # Champs calculés
+    request_type_display = serializers.SerializerMethodField()
+    status_display = serializers.SerializerMethodField()
+    status_color = serializers.SerializerMethodField()
+    
+    # Relations
+    comments = RequestCommentSerializer(many=True, read_only=True)
+    history = RequestHistorySerializer(many=True, read_only=True)
+    
+    class Meta:
+        model = ClientRequest
+        fields = [
+            'id',
+            'user', 'user_details',
+            'vehicle', 'vehicle_details',
+            'agent', 'agent_details',
+            'request_type', 'request_type_display',
+            'status', 'status_display', 'status_color',
+            'full_name', 'phone', 'email',
+            'identity_number', 'address',
+            'additional_info',
+            'documents',
+            'rejection_reason',
+            'meeting_scheduled_at', 'meeting_notes',
+            'comments',
+            'history',
+            'created_at', 'updated_at'
+        ]
+        read_only_fields = ['id', 'created_at', 'updated_at']
+    
+    def get_request_type_display(self, obj):
+        return REQUEST_TYPE_LABELS.get(obj.request_type, obj.request_type)
+    
+    def get_status_display(self, obj):
+        return REQUEST_STATUS_LABELS.get(obj.status, obj.status)
+    
+    def get_status_color(self, obj):
+        from ...constants import REQUEST_STATUS_COLORS
+        return REQUEST_STATUS_COLORS.get(obj.status, 'secondary')
+
+class ClientRequestCreateSerializer(serializers.ModelSerializer):
+    """Sérialiseur pour la création d'une demande client"""
+    
+    class Meta:
+        model = ClientRequest
+        fields = [
+            'vehicle',
+            'request_type',
+            'full_name', 'phone', 'email',
+            'identity_number', 'address',
+            'additional_info',
+            'documents',
+        ]
+    
+    def validate(self, data):
+        """Validation personnalisée"""
+        # Vérifier que le véhicule existe et est actif
+        vehicle = data.get('vehicle')
+        if vehicle and not vehicle.is_active:
+            raise serializers.ValidationError({
+                'vehicle': 'Ce véhicule n\'est pas disponible.'
+            })
+        
+        # Vérifier que le type de demande est valide
+        request_type = data.get('request_type')
+        if request_type not in dict(RequestType.choices):
+            raise serializers.ValidationError({
+                'request_type': 'Type de demande invalide.'
+            })
+        
+        return data
+
+class ClientRequestUpdateSerializer(serializers.ModelSerializer):
+    """Sérialiseur pour la mise à jour d'une demande client"""
+    
+    class Meta:
+        model = ClientRequest
+        fields = [
+            'status',
+            'agent',
+            'rejection_reason',
+            'meeting_scheduled_at',
+            'meeting_notes',
+            'additional_info',
+            'documents',
+        ]
+    
+    def validate(self, data):
+        """Validation personnalisée"""
+        # Si le statut est REJECTED, la raison est obligatoire
+        if data.get('status') == RequestStatus.REJECTED:
+            if not data.get('rejection_reason') and not self.instance.rejection_reason:
+                raise serializers.ValidationError({
+                    'rejection_reason': 'La raison du rejet est obligatoire.'
+                })
+        
+        # Vérifier la transition de statut
+        if 'status' in data and self.instance:
+            new_status = data['status']
+            if not self.instance.can_transition_to(new_status):
+                raise serializers.ValidationError({
+                    'status': f'Transition de {self.instance.status} à {new_status} non autorisée.'
+                })
+        
+        return data
+
+class ClientRequestStatusUpdateSerializer(serializers.ModelSerializer):
+    """Sérialiseur pour le changement de statut"""
+    
+    class Meta:
+        model = ClientRequest
+        fields = ['status', 'rejection_reason']
+    
+    def validate(self, data):
+        # Si le statut est REJECTED, la raison est obligatoire
+        if data.get('status') == RequestStatus.REJECTED:
+            if not data.get('rejection_reason'):
+                raise serializers.ValidationError({
+                    'rejection_reason': 'La raison du rejet est obligatoire.'
+                })
+        
+        # Vérifier la transition
+        if 'status' in data and self.instance:
+            if not self.instance.can_transition_to(data['status']):
+                raise serializers.ValidationError({
+                    'status': f'Transition non autorisée.'
+                })
+        
+        return data

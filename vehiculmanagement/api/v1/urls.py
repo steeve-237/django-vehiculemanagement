@@ -12,10 +12,8 @@ from rest_framework_simplejwt.views import (
 
 from . import views
 
-# Création du routeur
 router = DefaultRouter()
 
-# Enregistrement des ViewSets
 router.register(r'users', views.UserViewSet, basename='users')
 router.register(r'brands', views.BrandViewSet, basename='brands')
 router.register(r'categories', views.CategoryViewSet, basename='categories')
@@ -26,8 +24,8 @@ router.register(r'sales', views.SaleViewSet, basename='sales')
 router.register(r'services', views.ServiceRequestViewSet, basename='services')
 router.register(r'reviews', views.ReviewViewSet, basename='reviews')
 router.register(r'notifications', views.NotificationViewSet, basename='notifications')
+router.register(r'requests', views.ClientRequestViewSet, basename='requests')
 
-# Patterns d'URL
 urlpatterns = [
     # Authentification JWT
     path('auth/token/', views.CustomLoginView.as_view(), name='custom_token_obtain_pair'),
@@ -40,13 +38,15 @@ urlpatterns = [
     # Dashboard et statistiques
     path('dashboard/', views.DashboardView.as_view(), name='dashboard'),
     path('revenue-stats/', views.RevenueStatsView.as_view(), name='revenue-stats'),
+    path('rentals/stats/', views.RentalStatsView.as_view(), name='rental-stats'),
     
-    # ✅ AJOUT : Activités
+    # ✅ ACTIVITÉS ET CHANGEMENTS
     path('activity-logs/', views.ActivityLogListView.as_view(), name='activity-logs'),
+    # path('changes/', views.ChangesCheckView.as_view(), name='changes-check'),  # ✅ NOUVEAU
     
-    # ✅ AJOUT : Statistiques des véhicules
+    # Statistiques véhicules
     path('vehicles/stats/', views.VehicleStatsView.as_view(), name='vehicle-stats'),
     
-    # Inclure les URLs du routeur
+    # Router
     path('', include(router.urls)),
 ]

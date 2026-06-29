@@ -15,15 +15,25 @@ import logging
 from rest_framework.views import APIView
 from decimal import Decimal
 
+# ✅ IMPORT MANQUANT AJOUTÉ
+from django.contrib.auth.models import Group
+
+from vehiculmanagement.constants import REQUEST_STATUS_LABELS, RequestStatus, RequestType
+
 from ...models import (
-    User, Brand, Category, VehicleModel, Vehicle,
+    ClientRequest, RequestHistory, User, Brand, Category, VehicleModel, Vehicle,
     Rental, Sale, ServiceRequest, Notification, Review,
     RentalHistory, ActivityLog
 )
 from .serializers import (
     # Sérialiseurs de base
     AdminCreateUserSerializer,
+    ClientRequestCreateSerializer,
+    ClientRequestSerializer,
+    ClientRequestStatusUpdateSerializer,
+    ClientRequestUpdateSerializer,
     CustomTokenObtainSerializer,
+    RentalStatsSerializer,
     UserSerializer,
     BrandSerializer,
     CategorySerializer,
@@ -58,12 +68,12 @@ from .serializers import (
 )
 
 from .filters import (
-    UserFilter, BrandFilter, CategoryFilter, VehicleModelFilter,
+    ClientRequestFilter, UserFilter, BrandFilter, CategoryFilter, VehicleModelFilter,
     VehicleFilter, RentalFilter, SaleFilter, ServiceRequestFilter,
     ReviewFilter, NotificationFilter
 )
 from .permissions import (
-    CanManageUsers, IsAdminOrReadOnly, IsAdminOrAgent, IsOwnerOrReadOnly,
+    CanManageRequests, CanManageUsers, CanViewRequests, IsAdminOrReadOnly, IsAdminOrAgent, IsOwnerOrReadOnly,
     IsAdminOrOwnerOrReadOnly, IsAdminOrAgentOrReadOnly,
     IsAdminOrSelf
 )
@@ -493,7 +503,92 @@ class VehicleViewSet(viewsets.ModelViewSet):
                 },
                 status=status.HTTP_500_INTERNAL_SERVER_ERROR
             )
-    
+
+    def destroy(self, request, *args, **kwargs):
+        """✅ Suppression sécurisée d'un véhicule - CORRIGÉE"""
+        try:
+            instance = self.get_object()
+            
+            # ✅ Vérifier les permissions
+            if not request.user.has_perm('vehiculmanagement.delete_vehicle'):
+                return Response(
+                    {'error': 'Vous n\'avez pas les droits pour supprimer ce véhicule.'},
+                    status=status.HTTP_403_FORBIDDEN
+                )
+            
+            # ✅ Vérifier si le véhicule peut être supprimé
+            if instance.status == 'rented':
+                return Response(
+                    {'error': 'Impossible de supprimer un véhicule en cours de location.'},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+            
+            # ✅ Vérifier s'il y a des locations actives
+            active_rentals = instance.rentals.filter(
+                status__in=['pending', 'confirmed', 'ongoing']
+            ).exists()
+            
+            if active_rentals:
+                return Response(
+                    {'error': 'Impossible de supprimer un véhicule avec des locations actives.'},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+            
+            # ✅ Vérifier s'il y a des demandes clients en cours
+            active_requests = instance.client_requests.filter(
+                status__in=['pending', 'in_review', 'meeting_required']
+            ).exists()
+            
+            if active_requests:
+                return Response(
+                    {'error': 'Impossible de supprimer un véhicule avec des demandes en cours.'},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+            
+            # ✅ Soft delete
+            old_status = instance.status
+            instance.is_active = False
+            instance.status = 'unavailable'
+            instance.save()
+            
+            # ✅ Log l'action
+            ActivityLog.objects.create(
+                user=request.user,
+                action='delete',
+                model_name='vehicle',
+                object_id=instance.id,
+                object_repr=instance.full_name,
+                data={
+                    'license_plate': instance.license_plate,
+                    'deleted_by': request.user.username,
+                    'deleted_at': timezone.now().isoformat(),
+                    'old_status': old_status
+                }
+            )
+            
+            # ✅ Retourner une réponse claire
+            return Response(
+                {
+                    'detail': 'Véhicule marqué comme indisponible avec succès.',
+                    'id': instance.id,
+                    'status': instance.status,
+                    'is_active': instance.is_active
+                },
+                status=status.HTTP_200_OK
+            )
+            
+        except Vehicle.DoesNotExist:
+            return Response(
+                {'error': 'Véhicule non trouvé.'},
+                status=status.HTTP_404_NOT_FOUND
+            )
+        except Exception as e:
+            logger.error(f"Erreur lors de la suppression du véhicule: {str(e)}")
+            return Response(
+                {'error': f'Erreur lors de la suppression: {str(e)}'},
+                status=status.HTTP_500_INTERNAL_SERVER_ERROR
+            )    
+
     @action(detail=False, methods=['get'])
     def stats(self, request):
         """Récupérer les statistiques des véhicules"""
@@ -805,6 +900,179 @@ class RentalViewSet(viewsets.ModelViewSet):
         return Response(serializer.data)
 
 
+class RentalStatsView(generics.GenericAPIView):
+    """
+    ✅ Vue pour récupérer les statistiques des locations.
+    Utilise un sérialiseur dédié pour la validation et le formatage.
+    """
+    permission_classes = [IsAuthenticated]
+    serializer_class = RentalStatsSerializer  # ✅ Utilisation du sérialiseur
+    
+    def get(self, request):
+        """
+        Récupérer les statistiques des locations.
+        Paramètre optionnel: period (week, month, year) - défaut: month
+        """
+        try:
+            # Récupérer la période depuis les paramètres
+            period = request.query_params.get('period', 'month')
+            
+            # ✅ Validation de la période via le sérialiseur
+            # On peut valider que period est valide
+            if period not in ['week', 'month', 'year']:
+                return Response(
+                    {'error': 'Période invalide. Choisir: week, month, year'},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+            
+            # Définir les dates en fonction de la période
+            now = timezone.now()
+            if period == 'week':
+                start_date = now - timedelta(days=7)
+                previous_start = now - timedelta(days=14)
+            elif period == 'year':
+                start_date = now - timedelta(days=365)
+                previous_start = now - timedelta(days=730)
+            else:  # month (default)
+                start_date = now - timedelta(days=30)
+                previous_start = now - timedelta(days=60)
+            
+            # ============================================================
+            # STATISTIQUES DE BASE
+            # ============================================================
+            
+            # Total des locations
+            total_rentals = Rental.objects.count()
+            
+            # Locations par statut
+            pending = Rental.objects.filter(status='pending').count()
+            confirmed = Rental.objects.filter(status='confirmed').count()
+            ongoing = Rental.objects.filter(status='ongoing').count()
+            completed = Rental.objects.filter(status='completed').count()
+            cancelled = Rental.objects.filter(status='cancelled').count()
+            overdue = Rental.objects.filter(status='overdue').count()
+            
+            # Locations actives
+            active_rentals = Rental.objects.filter(status='ongoing').count()
+            
+            # ============================================================
+            # REVENUS
+            # ============================================================
+            
+            # Revenus totaux
+            total_revenue = Rental.objects.filter(
+                status__in=['confirmed', 'ongoing', 'completed']
+            ).aggregate(total=Sum('total_price'))['total'] or 0
+            
+            # Revenus de la période
+            period_revenue = Rental.objects.filter(
+                status__in=['confirmed', 'ongoing', 'completed'],
+                created_at__gte=start_date
+            ).aggregate(total=Sum('total_price'))['total'] or 0
+            
+            # Revenus de la période précédente
+            previous_period_revenue = Rental.objects.filter(
+                status__in=['confirmed', 'ongoing', 'completed'],
+                created_at__gte=previous_start,
+                created_at__lt=start_date
+            ).aggregate(total=Sum('total_price'))['total'] or 0
+
+            # ============================================================
+            # PAIEMENTS
+            # ============================================================
+            
+            paid = Rental.objects.filter(is_paid=True).count()
+            unpaid = Rental.objects.filter(is_paid=False).count()
+            
+            paid_amount = Rental.objects.filter(
+                is_paid=True,
+                status__in=['confirmed', 'ongoing', 'completed']
+            ).aggregate(total=Sum('total_price'))['total'] or 0
+
+            # ============================================================
+            # DURÉE MOYENNE
+            # ============================================================
+            
+            avg_days = Rental.objects.filter(
+                status__in=['completed', 'ongoing']
+            ).aggregate(avg=Avg('days'))['avg'] or 0
+
+            # ============================================================
+            # CHANGEMENTS
+            # ============================================================
+            
+            def calculate_change(current, previous):
+                if previous == 0:
+                    return 0 if current == 0 else 100
+                return round(((current - previous) / previous) * 100)
+            
+            new_rentals_period = Rental.objects.filter(
+                created_at__gte=start_date
+            ).count()
+            
+            new_rentals_previous = Rental.objects.filter(
+                created_at__gte=previous_start,
+                created_at__lt=start_date
+            ).count()
+            
+            rentals_change = calculate_change(new_rentals_period, new_rentals_previous)
+            revenue_change = calculate_change(period_revenue, previous_period_revenue)
+
+            # ============================================================
+            # CONSTRUCTION DES DONNÉES
+            # ============================================================
+            
+            data = {
+                # Statistiques de base
+                'total': total_rentals,
+                'pending': pending,
+                'confirmed': confirmed,
+                'ongoing': ongoing,
+                'completed': completed,
+                'cancelled': cancelled,
+                'overdue': overdue,
+                'active_rentals': active_rentals,
+                
+                # Revenus
+                'total_revenue': float(total_revenue),
+                'period_revenue': float(period_revenue),
+                'previous_period_revenue': float(previous_period_revenue),
+                
+                # Paiements
+                'paid': paid,
+                'unpaid': unpaid,
+                'paid_amount': float(paid_amount),
+                
+                # Moyennes
+                'avg_days': float(avg_days),
+                
+                # Changements
+                'changes': {
+                    'rentals': rentals_change,
+                    'revenue': revenue_change,
+                },
+                
+                # Période
+                'period': period,
+                'start_date': start_date.isoformat(),
+                'end_date': now.isoformat(),
+            }
+            
+            # ✅ Utilisation du sérialiseur pour valider et formater
+            serializer = self.get_serializer(data)
+            
+            # ✅ Retourner les données sérialisées
+            return Response(serializer.data)
+            
+        except Exception as e:
+            logger.error(f"Erreur sur les statistiques de locations: {str(e)}")
+            import traceback
+            traceback.print_exc()
+            return Response(
+                {'error': f'Erreur lors de la récupération des statistiques: {str(e)}'},
+                status=status.HTTP_500_INTERNAL_SERVER_ERROR
+            )
+        
 class SaleViewSet(viewsets.ModelViewSet):
     """ViewSet pour la gestion des ventes"""
     
@@ -1375,40 +1643,54 @@ class CurrentUserView(generics.RetrieveAPIView):
 
 class ActivityLogListView(generics.ListAPIView):
     """
-    Vue pour récupérer l'historique des activités.
+    ✅ Vue pour récupérer l'historique des activités avec filtres enrichis.
     """
     serializer_class = ActivityLogSerializer
     permission_classes = [IsAuthenticated]
-    pagination_class = StandardResultsSetPagination  # ✅ Pagination standard
+    pagination_class = StandardResultsSetPagination
+    filter_backends = [DjangoFilterBackend, filters.SearchFilter, filters.OrderingFilter]
+    filterset_fields = ['action', 'model_name', 'user']
+    search_fields = ['object_repr', 'data']
+    ordering_fields = ['created_at', 'updated_at']
+    ordering = ['-created_at']
     
     def get_queryset(self):
-        queryset = ActivityLog.objects.all().order_by('-created_at')
+        """
+        ✅ Filtrer les activités selon les permissions de l'utilisateur
+        """
+        queryset = ActivityLog.objects.all().select_related('user')
         
-        # Filtre par utilisateur
-        user_id = self.request.query_params.get('user')
-        if user_id:
-            queryset = queryset.filter(user_id=user_id)
+        # ✅ Les admins voient tout
+        if self.request.user.is_superuser or self.request.user.is_staff:
+            return queryset
         
-        # Filtre par action
-        action = self.request.query_params.get('action')
-        if action:
-            queryset = queryset.filter(action=action)
+        # ✅ Les agents voient les activités des clients qu'ils gèrent
+        if self.request.user.user_type == 'agent':
+            client_ids = User.objects.filter(user_type='client').values_list('id', flat=True)
+            queryset = queryset.filter(user_id__in=client_ids)
+            return queryset
         
-        # Filtre par modèle
-        model_name = self.request.query_params.get('model_name')
-        if model_name:
-            queryset = queryset.filter(model_name=model_name)
+        # ✅ Les clients voient leurs propres activités
+        if self.request.user.user_type == 'client':
+            return queryset.filter(user=self.request.user)
         
-        # Limite
-        limit = self.request.query_params.get('limit')
-        if limit:
-            try:
-                limit = int(limit)
-                queryset = queryset[:limit]
-            except (ValueError, TypeError):
-                pass
+        return queryset.none()
+    
+    def list(self, request, *args, **kwargs):
+        """
+        ✅ Ajouter des métadonnées à la réponse
+        """
+        response = super().list(request, *args, **kwargs)
         
-        return queryset
+        # ✅ Ajouter des informations supplémentaires
+        response.data = {
+            'results': response.data,
+            'count': response.data.get('count', 0),
+            'total_pages': response.data.get('total_pages', 1),
+            'current_page': response.data.get('current_page', 1),
+        }
+        
+        return response
 
 
 # ============================================================================
@@ -1440,3 +1722,353 @@ class VehicleStatsView(generics.GenericAPIView):
             'unavailable': unavailable,
         }
         return Response(data)
+    
+# ============================================================================
+# VIEWSET POUR LES DEMANDES CLIENTS
+# ============================================================================
+
+class ClientRequestViewSet(viewsets.ModelViewSet):
+    """
+    ViewSet pour la gestion des demandes clients.
+    """
+    
+    queryset = ClientRequest.objects.all()
+    serializer_class = ClientRequestSerializer
+    pagination_class = StandardResultsSetPagination
+    filter_backends = [DjangoFilterBackend, filters.SearchFilter, filters.OrderingFilter]
+    filterset_class = ClientRequestFilter
+    search_fields = [
+        'full_name', 'phone', 'email', 'identity_number',
+        'address', 'vehicle__model__name', 'vehicle__license_plate'
+    ]
+    ordering_fields = [
+        'id', 'created_at', 'updated_at',
+        'status', 'request_type'
+    ]
+    ordering = ['-created_at']
+    
+    def get_permissions(self):
+        """Permissions personnalisées"""
+        if self.action in ['list']:
+            self.permission_classes = [CanViewRequests]
+        elif self.action in ['retrieve']:
+            self.permission_classes = [CanViewRequests]
+        elif self.action in ['create']:
+            self.permission_classes = [IsAuthenticated]
+        elif self.action in ['update', 'partial_update']:
+            self.permission_classes = [CanManageRequests]
+        elif self.action in ['destroy']:
+            self.permission_classes = [CanManageRequests]
+        elif self.action in [
+            'change_status', 'add_comment', 'get_comments',
+            'get_history', 'my_requests', 'stats'
+        ]:
+            self.permission_classes = [IsAuthenticated]
+        else:
+            self.permission_classes = [IsAuthenticated]
+        return super().get_permissions()
+    
+    def get_serializer_class(self):
+        """Sérialiseur différent selon l'action"""
+        if self.action == 'create':
+            return ClientRequestCreateSerializer
+        elif self.action in ['update', 'partial_update']:
+            return ClientRequestUpdateSerializer
+        elif self.action == 'change_status':
+            return ClientRequestStatusUpdateSerializer
+        return ClientRequestSerializer
+    
+    def get_queryset(self):
+        """Filtrage du queryset selon l'utilisateur"""
+        user = self.request.user
+        
+        # Les admins, staff et agents voient tout
+        if user.is_superuser or user.is_staff or user.user_type in ['admin', 'agent', 'manager']:
+            return ClientRequest.objects.all().select_related(
+                'user', 'vehicle', 'vehicle__model', 'vehicle__model__brand', 'agent'
+            ).prefetch_related('comments', 'history')
+        
+        # Les clients voient seulement leurs demandes
+        if user.user_type == 'client':
+            return ClientRequest.objects.filter(user=user).select_related(
+                'user', 'vehicle', 'vehicle__model', 'vehicle__model__brand', 'agent'
+            ).prefetch_related('comments', 'history')
+        
+        return ClientRequest.objects.none()
+    
+    def perform_create(self, serializer):
+        """Création d'une demande client"""
+        request = serializer.save(user=self.request.user)
+        
+        # ✅ Créer une notification pour les agents
+        self._create_request_notification(request)
+        
+        # ✅ Historique initial
+        RequestHistory.objects.create(
+            request=request,
+            user=self.request.user,
+            status_from=RequestStatus.PENDING,
+            status_to=RequestStatus.PENDING,
+            comment="Demande créée"
+        )
+        
+        # ✅ Log d'activité
+        ActivityLog.objects.create(
+            user=self.request.user,
+            action='create',
+            model_name='client_request',
+            object_id=request.id,
+            object_repr=str(request),
+            data={
+                'request_type': request.request_type,
+                'vehicle_id': request.vehicle_id
+            }
+        )
+    
+    def _create_request_notification(self, request):
+        """Créer une notification pour les agents"""
+        # Récupérer les agents
+        agents = User.objects.filter(user_type='agent')
+        
+        for agent in agents:
+            Notification.objects.create(
+                user=agent,
+                type='service',
+                title=f"Nouvelle demande {request.get_request_type_display()}",
+                message=f"{request.full_name} a fait une demande pour {request.vehicle.full_name}",
+                data={
+                    'request_id': request.id,
+                    'request_type': request.request_type,
+                    'vehicle_id': request.vehicle_id,
+                    'client_name': request.full_name
+                }
+            )
+    
+    # ============================================================
+    # ✅ ACTION: CHANGER LE STATUT
+    # ============================================================
+    
+    @action(detail=True, methods=['post'])
+    def change_status(self, request, pk=None):
+        """
+        Changer le statut d'une demande client.
+        """
+        client_request = self.get_object()
+        serializer = ClientRequestStatusUpdateSerializer(
+            client_request, 
+            data=request.data,
+            context={'request': request}
+        )
+        serializer.is_valid(raise_exception=True)
+        
+        old_status = client_request.status
+        new_status = serializer.validated_data['status']
+        rejection_reason = serializer.validated_data.get('rejection_reason', '')
+        
+        # ✅ Mettre à jour le statut
+        client_request.status = new_status
+        if rejection_reason:
+            client_request.rejection_reason = rejection_reason
+        client_request.save()
+        
+        # ✅ Historique
+        RequestHistory.objects.create(
+            request=client_request,
+            user=request.user,
+            status_from=old_status,
+            status_to=new_status,
+            comment=rejection_reason or f"Statut changé de {old_status} à {new_status}"
+        )
+        
+        # ✅ Notification au client
+        self._notify_status_change(client_request, old_status, new_status, rejection_reason)
+        
+        # ✅ Log d'activité
+        ActivityLog.objects.create(
+            user=request.user,
+            action='update',
+            model_name='client_request',
+            object_id=client_request.id,
+            object_repr=str(client_request),
+            data={
+                'old_status': old_status,
+                'new_status': new_status,
+                'rejection_reason': rejection_reason
+            }
+        )
+        
+        return Response({
+            'detail': f'Statut changé avec succès.',
+            'status': new_status,
+            'status_display': REQUEST_STATUS_LABELS.get(new_status, new_status)
+        })
+    
+    def _notify_status_change(self, request, old_status, new_status, reason=''):
+        """Notifier le client du changement de statut"""
+        
+        if new_status == RequestStatus.APPROVED:
+            title = "✅ Demande approuvée"
+            message = f"Votre demande {request.get_request_type_display()} pour {request.vehicle.full_name} a été approuvée."
+        elif new_status == RequestStatus.REJECTED:
+            title = "❌ Demande rejetée"
+            message = f"Votre demande a été rejetée. Raison: {reason or 'Non spécifiée'}"
+        elif new_status == RequestStatus.MEETING_REQUIRED:
+            title = "📅 Entretien requis"
+            message = "Veuillez vous présenter à notre agence avec votre carte nationale d'identité pour un entretien."
+        elif new_status == RequestStatus.COMPLETED:
+            title = "✓ Demande finalisée"
+            message = f"Votre demande {request.get_request_type_display()} a été finalisée avec succès."
+        else:
+            title = f"Statut mis à jour: {REQUEST_STATUS_LABELS.get(new_status, new_status)}"
+            message = f"Votre demande est maintenant {REQUEST_STATUS_LABELS.get(new_status, new_status)}."
+        
+        Notification.objects.create(
+            user=request.user,
+            type='account',
+            title=title,
+            message=message,
+            data={
+                'request_id': request.id,
+                'old_status': old_status,
+                'new_status': new_status,
+                'rejection_reason': reason
+            }
+        )
+    
+    # ============================================================
+    # ✅ ACTION: AJOUTER UN COMMENTAIRE
+    # ============================================================
+    
+    @action(detail=True, methods=['post'])
+    def add_comment(self, request, pk=None):
+        """
+        Ajouter un commentaire à une demande.
+        """
+        client_request = self.get_object()
+        
+        content = request.data.get('content')
+        is_internal = request.data.get('is_internal', False)
+        
+        if not content:
+            return Response(
+                {'error': 'Le contenu du commentaire est requis.'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        
+        comment = RequestComment.objects.create(
+            request=client_request,
+            user=request.user,
+            content=content,
+            is_internal=is_internal
+        )
+        
+        # ✅ Si commentaire externe, notifier le client
+        if not is_internal:
+            Notification.objects.create(
+                user=client_request.user,
+                type='service',
+                title="Nouveau commentaire sur votre demande",
+                message=content[:200],
+                data={
+                    'request_id': client_request.id,
+                    'comment_id': comment.id
+                }
+            )
+        
+        serializer = RequestCommentSerializer(comment)
+        return Response(serializer.data, status=status.HTTP_201_CREATED)
+    
+    # ============================================================
+    # ✅ ACTION: OBTENIR LES COMMENTAIRES
+    # ============================================================
+    
+    @action(detail=True, methods=['get'])
+    def get_comments(self, request, pk=None):
+        """
+        Récupérer les commentaires d'une demande.
+        """
+        client_request = self.get_object()
+        
+        # Filtrer les commentaires internes pour les clients
+        if request.user.user_type == 'client':
+            comments = client_request.comments.filter(is_internal=False)
+        else:
+            comments = client_request.comments.all()
+        
+        comments = comments.order_by('created_at')
+        serializer = RequestCommentSerializer(comments, many=True)
+        return Response(serializer.data)
+    
+    # ============================================================
+    # ✅ ACTION: OBTENIR L'HISTORIQUE
+    # ============================================================
+    
+    @action(detail=True, methods=['get'])
+    def get_history(self, request, pk=None):
+        """
+        Récupérer l'historique d'une demande.
+        """
+        client_request = self.get_object()
+        history = client_request.history.all().order_by('-created_at')
+        serializer = RequestHistorySerializer(history, many=True)
+        return Response(serializer.data)
+    
+    # ============================================================
+    # ✅ ACTION: MES DEMANDES (CLIENT)
+    # ============================================================
+    
+    @action(detail=False, methods=['get'], url_path='my-requests')
+    def my_requests(self, request):
+        """
+        Récupérer les demandes du client connecté.
+        """
+        if request.user.user_type != 'client' and not request.user.is_staff:
+            return Response(
+                {'error': 'Cette action est réservée aux clients.'},
+                status=status.HTTP_403_FORBIDDEN
+            )
+        
+        requests = ClientRequest.objects.filter(user=request.user)
+        
+        # Filtrer par statut
+        status_filter = request.query_params.get('status')
+        if status_filter:
+            requests = requests.filter(status=status_filter)
+        
+        requests = requests.order_by('-created_at')
+        page = self.paginate_queryset(requests)
+        serializer = ClientRequestSerializer(page, many=True)
+        return self.get_paginated_response(serializer.data)
+    
+    # ============================================================
+    # ✅ ACTION: STATISTIQUES DES DEMANDES
+    # ============================================================
+    
+    @action(detail=False, methods=['get'])
+    def stats(self, request):
+        """
+        Récupérer les statistiques des demandes.
+        """
+        # Pour les agents, stats globales
+        if request.user.user_type in ['admin', 'agent', 'manager'] or request.user.is_staff:
+            queryset = ClientRequest.objects.all()
+        else:
+            # Pour les clients, stats personnelles
+            queryset = ClientRequest.objects.filter(user=request.user)
+        
+        stats = {
+            'total': queryset.count(),
+            'pending': queryset.filter(status=RequestStatus.PENDING).count(),
+            'in_review': queryset.filter(status=RequestStatus.IN_REVIEW).count(),
+            'meeting_required': queryset.filter(status=RequestStatus.MEETING_REQUIRED).count(),
+            'approved': queryset.filter(status=RequestStatus.APPROVED).count(),
+            'rejected': queryset.filter(status=RequestStatus.REJECTED).count(),
+            'completed': queryset.filter(status=RequestStatus.COMPLETED).count(),
+        }
+        
+        # Par type de demande
+        stats['by_type'] = {}
+        for req_type in RequestType.values:
+            stats['by_type'][req_type] = queryset.filter(request_type=req_type).count()
+        
+        return Response(stats)
